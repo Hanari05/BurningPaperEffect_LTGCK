@@ -1,0 +1,17 @@
+{
+  "contractVersion": "1.0.0",
+  "seed": 2026,
+  "revision": 0,
+  "simTime": 0,
+  "surface": { "id": "log-top", "length": 2.4, "width": 0.8, "topY": 0.5, "cols": 4, "rows": 2 },
+  "cells": [
+    { "id": 0, "u": 0.125, "v": 0.25, "heat": 0, "fuel": 1, "char": 0, "ash": 0, "phase": "unburned", "fireIntensity": 0, "smokeIntensity": 0, "glowIntensity": 0, "emberIntensity": 0 },
+    { "id": 1, "u": 0.375, "v": 0.25, "heat": 0.3, "fuel": 1, "char": 0, "ash": 0, "phase": "heating", "fireIntensity": 0, "smokeIntensity": 0.05, "glowIntensity": 0, "emberIntensity": 0 },
+    { "id": 2, "u": 0.625, "v": 0.25, "heat": 0.95, "fuel": 0.35, "char": 0.25, "ash": 0.1, "phase": "flaming", "fireIntensity": 0.8, "smokeIntensity": 0.45, "glowIntensity": 0.7, "emberIntensity": 0.15 },
+    { "id": 3, "u": 0.875, "v": 0.25, "heat": 0.7, "fuel": 0, "char": 0.35, "ash": 0.25, "phase": "smoldering", "fireIntensity": 0, "smokeIntensity": 0.6, "glowIntensity": 0.8, "emberIntensity": 0.04 },
+    { "id": 4, "u": 0.125, "v": 0.75, "heat": 0, "fuel": 1, "char": 0, "ash": 0, "phase": "unburned", "fireIntensity": 0, "smokeIntensity": 0, "glowIntensity": 0, "emberIntensity": 0 },
+    { "id": 5, "u": 0.375, "v": 0.75, "heat": 0.15, "fuel": 1, "char": 0, "ash": 0, "phase": "heating", "fireIntensity": 0, "smokeIntensity": 0, "glowIntensity": 0, "emberIntensity": 0 },
+    { "id": 6, "u": 0.625, "v": 0.75, "heat": 0.9, "fuel": 0.45, "char": 0.25, "ash": 0.05, "phase": "flaming", "fireIntensity": 0.7, "smokeIntensity": 0.3, "glowIntensity": 0.65, "emberIntensity": 0.1 },
+    { "id": 7, "u": 0.875, "v": 0.75, "heat": 0.2, "fuel": 0, "char": 0, "ash": 0.4, "phase": "cooling", "fireIntensity": 0, "smokeIntensity": 0.03, "glowIntensity": 0.1, "emberIntensity": 0 }
+  ]
+}

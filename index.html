@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LogFire — Kiểm tra kết nối dữ liệu</title>
+  </head>
+  <body>
+    <main id="app">
+      <section class="panel">
+        <p class="eyebrow">LOGFIRE · BỘ KHUNG LEVEL 3</p>
+        <h1>Kiểm tra dữ liệu vùng cháy</h1>
+        <p>Các ô màu hiển thị dữ liệu mẫu. Chưa có thuật toán cháy, lửa hoặc khói.</p>
+        <label for="field">Dữ liệu quan sát</label>
+        <select id="field">
+          <option value="heat">Mức nóng</option>
+          <option value="fuel">Nhiên liệu</option>
+          <option value="char">Than</option>
+          <option value="fireIntensity">Cường độ lửa</option>
+          <option value="smokeIntensity">Cường độ khói</option>
+        </select>
+        <p id="selection" aria-live="polite">Nhấp vào mặt chẻ để kiểm tra tọa độ và mã vùng.</p>
+        <p class="legend">Xanh: giá trị thấp · Cam: giá trị cao</p>
+        <p class="small">Quy ước chi tiết: docs/data-contract.md</p>
+      </section>
+      <canvas id="scene" aria-label="Khúc gỗ mẫu và các vùng dữ liệu"></canvas>
+      <p id="error" role="alert" hidden></p>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
