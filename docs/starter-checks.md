@@ -1,13 +1,15 @@
-# Kết quả kiểm tra bộ khung
+# Kiểm tra bộ khung PaperFire
 
-Kiểm tra khi chuẩn bị bàn giao bộ khung, trước khi triển khai mô hình và các hiệu ứng thật.
+Phạm vi: bộ khung dữ liệu và preview tĩnh; không phải nghiệm thu thuật toán cháy hoặc hiệu ứng cuối kỳ.
 
-- `npm install --no-audit --no-fund`: thành công; tạo package-lock.json.
-- `npm test`: 13 test thành công, 0 thất bại.
-- `npm run build`: thành công; tạo bản dựng Vite.
-- Build có thông báo chunk JavaScript lớn hơn 500 kB do phần dựng hình Three.js. Đây chưa phải số đo FPS hoặc kết luận về chất lượng tối ưu.
-- Nội dung fixture chỉ là dữ liệu mẫu; không có test nào khẳng định thuật toán cháy hoặc hình ảnh lửa/khói đã hoàn thành.
-- Chưa kiểm tra thủ công hình ảnh, thao tác chuột và hiệu năng trên máy trình diễn của nhóm. TV4 cần chạy preview và thực hiện các kiểm tra đó.
-- Workflow GitHub đi kèm chưa chạy trên một kho GitHub thực tế; cần commit rồi kiểm tra kết quả Actions của nhóm.
+- npm ci: thành công, dùng package-lock.json đã cập nhật tên dự án.
+- npm test: 21 test thành công, 0 thất bại.
+- npm run build: thành công.
+- Kiểm tra trình duyệt: tờ giấy xuất hiện; lỗ nhìn xuyên xuống nền; chọn lỗ trả gone/không thể châm; chọn phần giấy trả đúng cellId/UV; đổi chế độ coverage vẫn giữ lỗ; không ghi nhận console error/warn trong phiên kiểm tra.
+- Build có cảnh báo chunk JavaScript >500 kB do phần dựng hình Three.js. Đây không phải lỗi build; chưa có kết luận FPS hoặc tối ưu trên máy thi.
+- Chưa có mô hình cháy, hạt lửa/khói/tàn cháy hoặc UI điều khiển thời gian đầy đủ. Phép chọn hiện chỉ báo trạng thái, chưa thực thi ignite.
+- Chưa chạy workflow trên kho GitHub thực tế hoặc thử trên máy trình diễn của nhóm. TV4 thực hiện khi đưa mã vào kho và tích hợp.
 
-Test bao phủ: miền giá trị snapshot, phiên bản, thứ tự ô, UV, hướng trục, chọn ô tại biên, nguồn chỉ có khói, tính theo diện tích khi đổi độ mịn lưới, bước thời gian ở nhiều FPS, timeScale, pause/reset và giới hạn backlog.
+Các test mới bao phủ: schema v2, bảy phase, coverage/front, lỗ không còn nhiệt/vật liệu/emission, nguồn chỉ có khói, mask và chọn điểm, ngưỡng byte CPU/GPU, reset mask, UV/biên, rate theo diện tích và coverage đúng một lần. Năm test đồng hồ bước cố định được kế thừa.
+
+Test mô hình thật do TV1 bổ sung: diễn biến theo thời gian, coverage không tăng, gone không truyền nhiệt/cháy lại, seed và trạng thái kết thúc. Hình ảnh tự nhiên và hiệu năng cần đánh giá khi các effect đã có.

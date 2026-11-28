@@ -1,13 +1,11 @@
-# Phần báo cáo cần viết
+# Phân chương báo cáo giấy cháy
 
 | Tệp dự kiến | Người chủ trì | Nội dung |
 |---|---|---|
-| 01-overview.md | TV4 | Mục tiêu, phạm vi, ảnh tham chiếu, kiến trúc, phân công |
-| 02-combustion.md | TV1 | Lưới, trạng thái, truyền nhiệt, tiêu thụ vật liệu, giả định, tham số |
-| 03-fire-and-materials.md | TV2 | Lửa, shader, bề mặt cháy, than hồng và ánh sáng |
-| 04-particles-smoke-embers.md | TV3 | Pool, vòng đời, khói, gió và tàn lửa |
-| 05-results.md | TV4 tổng hợp | Kết quả, cấu hình máy, FPS/số hạt, kiểm thử và giới hạn |
+| 01-overview.md | TV4 | Đề bài, phạm vi tờ giấy, tham chiếu, kiến trúc và phân công |
+| 02-combustion.md | TV1 | Truyền nhiệt, phase, coverage, front, gone, điều kiện biên và giả định |
+| 03-fire-and-materials.md | TV2 | Lửa, chất liệu giấy, viền than nóng, lỗ thủng và texture dữ liệu |
+| 04-particles-smoke-embers.md | TV3 | Vòng đời hạt, pool, khói, tàn cháy nhỏ và gió |
+| 05-results.md | TV4 tổng hợp | Hình ảnh, đo máy, test, giới hạn, hướng mở rộng và cách chạy |
 
-Mỗi người ghi trong lúc làm: ý tưởng, thuật toán, công thức sử dụng, mã nguồn chính cần giải thích, tham số, hình chụp và tài liệu tham khảo. Không chỉ chụp mã nguồn. Ghi rõ phần tham khảo bên ngoài và phần nhóm tự viết.
-
-Các tệp chương chưa được tạo; đây là phân công tài liệu, không phải báo cáo đã hoàn thành. Cuối kỳ tổng hợp thành báo cáo theo mẫu môn học và xuất PDF để đính kèm Release.
+Chương nội dung chưa được viết trong bộ khung. Mỗi người bổ sung công thức, ảnh, tham số và nguồn tham khảo của phần mình; không chỉ chụp mã nguồn. Phân biệt dữ liệu mẫu với mô phỏng thật và phần tự phát triển với mã tham khảo. Xuất báo cáo cuối theo mẫu môn học rồi đính kèm PDF vào Release.

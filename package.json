@@ -1,16 +1,22 @@
 {
-  "name": "logfire-level3-starter",
-  "version": "0.1.0",
+  "name": "paperfire-level3-starter",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Khung dự án nhóm 4 người: mô phỏng khúc gỗ cháy bằng Three.js",
-  "engines": { "node": ">=22.12.0" },
+  "description": "Bộ khung nhóm 4 người mô phỏng giấy cháy bằng Three.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test"
   },
-  "dependencies": { "three": "0.187.0" },
-  "devDependencies": { "vite": "8.4.0" }
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.0"
+  }
 }

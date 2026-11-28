@@ -1,416 +1,332 @@
-# Hợp đồng dữ liệu LogFire
+# Hợp đồng dữ liệu PaperFire
 
-**Phiên bản:** `1.0.0` · **Phạm vi:** một mặt chẻ phẳng, cố định của một khúc gỗ.
+**Phiên bản: 2.0.0. Đối tượng: một tờ giấy phẳng, cố định.** Hợp đồng này thay thế v1.0.0 của bộ khung vật liệu trước. Lửa, khói, than hồng, vòng đời hạt và phối hợp hiệu ứng vẫn là yêu cầu Level 3.
 
-Tài liệu này là thỏa thuận chung để bốn thành viên phát triển độc lập rồi tích hợp. Các từ **phải** và **không được** là yêu cầu kết nối; các giá trị ghi **gợi ý** có thể hiệu chỉnh mà không đổi cấu trúc dữ liệu.
+Đây là mô hình đồ họa game xấp xỉ, không phải mô phỏng hóa học chính xác. Heat không phải độ C. Các từ **phải/không được** là quy tắc kết nối; ngưỡng và tham số ghi gợi ý có thể hiệu chỉnh trong phạm vi đã công bố.
 
-Đây là mô hình đồ họa game xấp xỉ. `heat` là mức nóng quy ước, không phải độ C. Kích thước dùng mét để các hệ thống có cùng thang đo; không khẳng định tốc độ cháy hoặc lượng khói đúng vật lý.
+## 1. Chủ sở hữu và hướng dữ liệu
 
-## 1. Phân quyền và hướng phụ thuộc
-
-| Phần | Chủ sở hữu | Được đọc từ | Không làm trong phần này |
-|---|---|---|---|
-| `simulation/`, `core/SimulationClock.js` | TV1 | Cấu hình, kiểu dùng chung, yêu cầu châm lửa | Không tạo mesh/material và không nhập Three.js |
-| `effects/FireEffect.js`, `LogMaterial.js`, `FireLight.js`; shader lửa/gỗ | TV2 | Snapshot, nguồn phát, hệ hạt, trường gió | Không thay đổi nhiên liệu, nhiệt hoặc tự quyết định cháy lan |
-| `particles/`, `environment/`, hiệu ứng khói/tàn lửa và shader tương ứng | TV3 | Snapshot, nguồn phát, trường gió | Không tự sửa vùng cháy; không dùng bộ đếm riêng theo số khung hình |
-| `main.js`, `scene/`, `interaction/`, `ui/`, `debug/`, `SceneController.js` | TV4 | API của các phần trên | Không nhúng công thức cháy hoặc vòng đời hạt vào giao diện |
-| `shared/`, tài liệu này, cấu hình chung | Cả nhóm; TV1 điều phối | Không nhập các hiệu ứng hoặc giao diện | Mọi thay đổi cấu trúc phải được người dùng dữ liệu duyệt |
-
-Luồng chuẩn:
+| Phần | Chủ trì | Trách nhiệm |
+|---|---|---|
+| simulation/, SimulationClock, quy tắc paperRules | TV1 | Nhiệt, vật liệu, coverage, biên cháy, phase, cường độ hiệu ứng |
+| FireEffect, PaperMaterial, FireLight, shader lửa/giấy | TV2 | Hình ảnh theo dữ liệu mô phỏng; không tự tính cháy lan |
+| particles/, WindField, SmokeEffect, EmberEffect | TV3 | Sinh, cập nhật, thu hồi hạt và chuyển động trong gió |
+| scene/, PaperMask, interaction/, UI/debug, SceneController | TV4 | Ánh xạ, chọn điểm hợp lệ, điều phối, camera, đóng gói |
+| contracts, fixture, validator, hợp đồng này | TV1 điều phối, cả nhóm duyệt | Định nghĩa kết nối dùng chung |
 
 ```text
-UI -> hàng đợi lệnh -> Simulation -> Snapshot
-                                     |
-                       LogSurface.createSources()
-                                     |
-                        Fire / Smoke / Ember
-
-Snapshot -> LogMaterial / DebugView
-WindField -> Fire / Smoke / Ember
-SceneController -> điều phối tất cả các phần trên
+UI -> lệnh châm -> CombustionModel -> SimulationSnapshot
+                                       |          |
+                        PaperSurface.createSources()  PaperMaterial / PaperMask / DebugView
+                                       |
+                              Fire / Smoke / Ember
+WindField ---------------------------> chuyển động hiệu ứng
+SceneController --------------------> một vòng lặp điều phối duy nhất
 ```
 
-Mô hình cháy và hạt dùng JavaScript thuần cho dữ liệu trao đổi. Không đưa `THREE.Vector3`, mesh, material, hàm hoặc DOM vào snapshot/lệnh. `StepContext` là đối tượng chạy nội bộ, có thể chứa `WindField`; không phải dữ liệu để lưu JSON.
+Snapshot, yêu cầu châm và nguồn phát là dữ liệu JavaScript thuần; không chứa THREE.Vector3, mesh, DOM hay hàm. StepContext có WindField là runtime service nên không phải DTO để lưu JSON. Simulation và quy tắc mask CPU không được import Three.js.
 
-## 2. Tọa độ và mặt mô phỏng
-
-- Hệ trục: **Y hướng lên**, X theo chiều dài gỗ, Z theo chiều rộng mặt chẻ.
-- Mặt đất tại `y = 0`. Mặt chẻ tại `y = topY`.
-- Bản 1 dùng gỗ cố định, không quay/di chuyển vật thể trong khi mô phỏng. Camera có thể thay đổi độc lập.
-- 1 đơn vị tọa độ = 1 mét quy ước.
-- Mặt chẻ có tọa độ logic `(u, v)` thuộc `[0, 1] × [0, 1]`.
-- `u = 0` ở đầu `-X`, `u = 1` ở đầu `+X`; `v = 0` ở mép `-Z`, `v = 1` ở mép `+Z`.
-
-`SurfaceConfig`:
+## 2. SurfaceConfig, tọa độ và UV
 
 ```js
 {
-  id: 'log-top',
-  length: 2.4, // mét, > 0
-  width: 0.8,  // mét, > 0
-  topY: 0.5,   // mét, > 0; đồng thời là chiều cao khối gỗ mẫu
-  cols: 32,   // số cột theo u, nguyên dương
-  rows: 16    // số hàng theo v, nguyên dương
+  id: 'paper-sheet',
+  length: 0.297, // mét, chiều theo X; > 0
+  width: 0.21,   // mét, chiều theo Z; > 0
+  height: 0.035, // cao độ mặt giấy trên nền; > 0, KHÔNG phải độ dày giấy
+  cols: 64,     // cột theo u, nguyên dương
+  rows: 48      // hàng theo v, nguyên dương
 }
 ```
 
-Ánh xạ thống nhất:
+Y hướng lên; mặt nền y=0; mặt giấy y=height. 1 đơn vị = 1 mét quy ước. Giấy giữ cố định, camera nhìn chếch xuống. Không mô phỏng giấy cong hoặc chuyển động cơ học trong bản bắt buộc.
 
 ```js
-x = (u - 0.5) * length;
-y = topY;
-z = (v - 0.5) * width;
+x = (u - 0.5) * length; // u=0 ở -X, u=1 ở +X
+y = height;
+z = (v - 0.5) * width;  // v=0 ở -Z, v=1 ở +Z
 normal = { x: 0, y: 1, z: 0 };
 ```
 
-TV4 cung cấp `LogSurface.toWorld(u, v)`, `worldToUV(position)` và `cellIdAt(u, v)`. Mã mẫu có sẵn trong `src/scene/LogSurface.js`.
+UV logic thuộc [0,1]. Không lấy UV mặc định của một geometry bất kỳ rồi mặc định hướng đã đúng. PaperMesh mẫu tạo UV đúng quy ước; PaperSurface chuyển điểm thế giới sang UV khi chọn.
 
-`worldToUV()` trả `null` nếu điểm không thuộc mặt chẻ. `cellIdAt()` chấp nhận cả biên `u/v = 1` và đưa vào cột/hàng cuối. Giá trị ngoài `[0,1]` là lỗi, không tự bọc sang đầu kia.
+Lưới theo hàng: `id = row*cols+col`; `col=id%cols`; `row=floor(id/cols)`; tâm ô `u=(col+0.5)/cols`, `v=(row+0.5)/rows`. Mảng cells đủ cols*rows ô, cells[id].id=id, kể cả ô đã thành lỗ. Biên u/v=1 thuộc hàng/cột cuối; ngoài miền là lỗi. Biên giấy không nối vòng.
 
-**Không mặc định UV của mesh do Three.js tạo trùng UV logic.** Khi châm lửa, chuyển điểm giao thế giới sang UV bằng `worldToUV()`. Khi tô bề mặt, TV2 và TV4 phải dùng đúng công thức trên hoặc chủ động tạo UV tương ứng.
+Thay độ phân giải chỉ khi khởi tạo lại toàn hệ thống. 64×48 là điểm xuất phát; fixture dùng 12×8 cho dễ kiểm tra. Hệ số truyền nhiệt phải xét kích thước ô, không giả định cứ tăng số ô là giữ nguyên tốc độ lan.
 
-## 3. Lưới vùng cháy
+## 3. CellSnapshot: vật liệu, khoảng trống và đường biên
 
-Lưu theo hàng, cột chạy nhanh hơn hàng:
+| Trường | Miền | Ý nghĩa |
+|---|---|---|
+| id | Số nguyên >=0 | Mã vùng |
+| u, v | [0,1] | Tâm vùng theo mục 2 |
+| heat | [0,1] | Mức nóng quy ước |
+| fuel | [0,1] | Phần giấy chưa cháy còn lại so với vật liệu ban đầu của ô |
+| char | [0,1] | Phần vật liệu than hóa còn lại |
+| ash | [0,1] | Phần tro còn lại trên mặt giấy |
+| coverage | [0,1] | Mức phủ vật liệu xấp xỉ, điều khiển mất giấy và trọng số nguồn phát |
+| frontIntensity | [0,1] | Mức hoạt động tại biên chuyển tiếp đang cháy do mô hình quyết định |
+| fireIntensity | [0,1] | Cường độ sinh lửa cục bộ |
+| smokeIntensity | [0,1] | Cường độ sinh khói cục bộ |
+| glowIntensity | [0,1] | Mức viền/than nóng phát sáng |
+| emberIntensity | [0,1] | Cường độ sinh mảnh tàn cháy nhỏ |
+| phase | Enum mục 4 | Trạng thái ngữ nghĩa |
+
+Mọi số hữu hạn, không NaN/Infinity/undefined. `fuel+char+ash <= 1+1e-6`. Phần thiếu hụt là vật liệu thoát khỏi vật thể. Coverage không bằng fuel, không bắt buộc bằng tổng ba phần vật liệu: giấy đã hết nhiên liệu vẫn có thể còn lớp than/tro che phủ. Đây là đại lượng hình học xấp xỉ riêng, không phải bảo toàn khối lượng thật.
+
+Trong một lượt cháy, coverage không được tăng; chỉ reset khôi phục về 1. Khi vật liệu yếu/mất đi, mô hình giảm coverage theo quy tắc có tài liệu. Việc hết fuel **không tự động tạo lỗ ngay**.
+
+Front không phải toàn bộ đường bao hình học của giấy. Chỉ phần chuyển tiếp đang hoạt động mới có frontIntensity>0; mép tờ giấy nguyên, lạnh không tự phát sáng/phát lửa. TV1 có thể kết hợp nhiệt, nhiên liệu đang chuyển hóa và lân cận để xác định front; phải ghi công thức. FireIntensity>0 yêu cầu frontIntensity>0. Intensity đã bao gồm ảnh hưởng hoạt động của front: TV2/TV3 không nhân frontIntensity thêm lần nữa vào emission.
+
+## 4. Phase và trạng thái lỗ thủng
+
+| Phase | Ý nghĩa |
+|---|---|
+| unburned | Giấy còn nguyên/chưa đủ nóng |
+| heating | Đang nóng lên nhưng chưa có lửa |
+| flaming | Cháy có lửa tại vùng chuyển tiếp |
+| smoldering | Than hóa/âm ỉ, có thể phát khói và glow; fireIntensity=0 |
+| cooling | Phản ứng không còn tự duy trì; nhiệt và hiệu ứng giảm |
+| spent | Còn vật liệu trơ/tro nhưng đã nguội; front và bốn intensity bằng 0 |
+| gone | Đã mất vật liệu; coverage, heat, fuel, char, ash, front và bốn intensity đều bằng 0 |
+
+`spent` không đồng nghĩa `gone`. Tro còn trên giấy vẫn có thể nhìn thấy và che nền dù không còn cháy. Gone là trạng thái kết thúc không đảo ngược cho ô trong một lượt chạy; chỉ reset khôi phục giấy. Không truyền nhiệt bằng liên kết vật liệu qua ô gone, không phát hạt hoặc châm lại ô gone.
+
+Lộ trình minh họa: unburned -> heating -> flaming -> smoldering/cooling -> spent hoặc gone. Vùng chưa đủ điều kiện có thể nguội về unburned; không bắt buộc mọi ô phải đi qua mọi phase. Không để shader/effect tự phân loại phase bằng ngưỡng riêng.
+
+## 5. Quy tắc mask CPU/GPU — bắt buộc giống nhau
+
+Trong bản nền, mỗi ô có coverage hằng theo ô. Lấy mẫu **nearest**, không nội suy giữa ô và không tự thêm noise làm thay đổi silhouette trên GPU.
 
 ```js
-id = row * cols + col;
-col = id % cols;
-row = Math.floor(id / cols);
-u = (col + 0.5) / cols;
-v = (row + 0.5) / rows;
-cellWidth = length / cols;
-cellDepth = width / rows;
-areaM2 = cellWidth * cellDepth;
+byte = Math.round(cell.coverage * 255);
+present = byte > 2; // shared/paperRules.js
 ```
 
-`cells[id].id` phải bằng `id`, không dùng mảng thưa. `cells.length = cols * rows`. Mọi vùng, kể cả chưa cháy, đều có trong snapshot.
+Snapshot phải chuẩn hóa trường hợp không present thành coverage=0, phase=gone và các trường bằng 0 như mục 4. Không để giá trị nhỏ còn sót khiến GPU ẩn mà CPU nhận là giấy. Shader dùng texture byte, texel tại tâm ô và ngưỡng `byte < 2.5` để discard; tương đương byte nguyên <=2. NearestFilter, flipY=false, không mipmap và không chuyển không gian màu cho texture dữ liệu.
 
-TV1 có thể dùng bốn hoặc tám vùng lân cận cho truyền nhiệt nhưng phải ghi lựa chọn và điều kiện biên trong tài liệu thuật toán. Biên mặc định không nối vòng. Tính trạng thái mới từ trạng thái cũ, tránh để thứ tự duyệt quyết định hướng lan.
+Phép lấy ô trên cả CPU/GPU: `col=min(cols-1,floor(u*cols))`, tương tự row, sau clamp u/v vào [0,1] cho sai số biên được cho phép. Không bọc UV.
 
-Thay đổi độ phân giải lưới chỉ thực hiện khi khởi tạo/đặt lại toàn hệ thống, không thay nóng giữa một lượt cháy. Hệ số truyền nhiệt cần xét kích thước vùng để không vô tình thay đổi mô hình khi tăng số ô.
+PaperMask.sample(u,v) trả `{cellId, coverage, present, ignitable, phase}`. `ignitable = present && fuel+char > 1e-6`. Chọn được hình học bằng raycast chưa đủ: fragment bị discard vẫn còn hình học nền. TV4 phải kiểm tra mask trước khi gửi lệnh châm; TV1 kiểm tra lại khi nhận lệnh.
 
-## 4. CellSnapshot
+Trong preview, lỗ còn dạng ô rõ vì dùng fixture thô. TV2 có thể cải thiện độ mịn bằng lưới cao hơn. Muốn silhouette cong/nhiễu/nội suy thì mở PR bổ sung cùng một hàm lấy mẫu CPU/GPU và test picking tương ứng; không chỉ sửa shader để tạo lỗ khác với mask CPU. Có thể thêm nhiễu màu/độ sáng ngay mà không đổi mask.
 
-| Trường | Kiểu / miền | Ý nghĩa |
-|---|---|---|
-| `id` | Số nguyên >= 0 | Mã vùng ổn định trong một lượt chạy |
-| `u`, `v` | Số thuộc [0,1] | Tâm vùng theo mục 3 |
-| `heat` | Số thuộc [0,1] | Mức nóng quy ước |
-| `fuel` | Số thuộc [0,1] | Phần gỗ chưa cháy còn lại so với vật liệu ban đầu của vùng |
-| `char` | Số thuộc [0,1] | Phần than còn lại so với vật liệu ban đầu |
-| `ash` | Số thuộc [0,1] | Phần tro còn lại so với vật liệu ban đầu |
-| `phase` | Chuỗi liệt kê bên dưới | Trạng thái ngữ nghĩa do mô hình cháy quyết định |
-| `fireIntensity` | Số thuộc [0,1] | Mức phát lửa cục bộ |
-| `smokeIntensity` | Số thuộc [0,1] | Mức phát khói cục bộ |
-| `glowIntensity` | Số thuộc [0,1] | Mức phát sáng than hồng trên mặt gỗ |
-| `emberIntensity` | Số thuộc [0,1] | Mức phát tàn lửa bay |
-
-Tất cả các số phải hữu hạn; không `NaN`, `Infinity`, `undefined` hoặc `null`. Các phần vật liệu không âm; `fuel + char + ash <= 1 + 1e-6`. Phần thiếu hụt đại diện vật liệu đã thoát khỏi vật thể, không phải lỗi bắt buộc phải bù về 1. Đây là quy ước kế toán vật liệu đơn giản, không phải mô hình khối lượng hóa học chính xác.
-
-Trạng thái:
-
-| `phase` | Diễn giải |
-|---|---|
-| `unburned` | Gỗ còn nguyên, chưa đủ nóng để chuyển sang giai đoạn khác |
-| `heating` | Đang được nung nóng nhưng chưa có ngọn lửa |
-| `flaming` | Đang cháy có ngọn lửa |
-| `smoldering` | Cháy âm ỉ, còn than phản ứng; có thể có khói/than hồng |
-| `cooling` | Phản ứng đã ngừng hoặc không còn tự duy trì; nhiệt đang giảm |
-| `spent` | Đã cháy hết phần có thể cháy theo ngưỡng mô hình và đã nguội |
-
-TV1 công bố ngưỡng chuyển trạng thái trong cấu hình. Một vùng gỗ nung chưa đủ cháy có thể nguội rồi về `unburned`. Nếu còn gỗ/than và đủ điều kiện, vùng đã nguội có thể được châm lại. Các phần hiển thị **không tự phân loại lại phase bằng ngưỡng riêng**.
-
-Các intensity là dữ liệu chuẩn cho hiệu ứng; `phase` phục vụ giải thích và quan sát. Khi mô hình thật hoàn thiện, TV1 bảo đảm chúng nhất quán. `smoldering` có `fireIntensity = 0`; `spent` có cả bốn intensity bằng 0. `cooling` vẫn có thể có glow hoặc khói giảm dần. Không yêu cầu `smokeIntensity === fireIntensity`: có thể có khói khi lửa bằng 0.
-
-## 5. SimulationSnapshot và quyền sở hữu
+## 6. Snapshot, quyền sở hữu và seed
 
 ```js
 {
-  contractVersion: '1.0.0',
-  seed: 2026,       // số nguyên uint32, 0..4294967295
-  revision: 0,      // nguyên không âm; tăng 1 sau mỗi bước mô phỏng
-  simTime: 0,       // giây mô phỏng; tăng đúng fixedDt mỗi bước
-  surface: { /* SurfaceConfig */ },
-  cells: [ /* CellSnapshot, đủ tất cả các vùng */ ]
+  contractVersion: '2.0.0',
+  seed: 2026,      // uint32
+  revision: 0,     // tăng 1 mỗi step, reset về 0
+  simTime: 0,      // giây mô phỏng
+  surface: { /* mục 2 */ },
+  cells: [ /* mục 3, đủ tất cả ô */ ]
 }
 ```
 
-- TV1 sở hữu snapshot. Phần khác chỉ được đọc, không sửa cell hoặc mảng.
-- `getSnapshot()` trả một **view được mượn**: có thể bị cập nhật ở bước `step()` hoặc `reset()` kế tiếp. Không giữ view để so sánh lịch sử; nếu cần ghi lại, tự sao chép.
-- Không dùng JSON stringify/parse trên toàn lưới mỗi khung hình. Snapshot mẫu lưu JSON được; dữ liệu thời gian chạy có thể tái sử dụng bộ nhớ theo cùng cấu trúc công khai.
-- `revision` bắt đầu lại ở 0 sau reset. Bộ nhớ đệm phải được reset cùng hệ thống, không giả định revision tăng vĩnh viễn.
-- Các effect không dùng revision để quyết định có phát hạt hay không. Nếu snapshot chưa đổi, một bước thời gian vẫn phải được xử lý theo lệnh điều phối.
-- Snapshot chỉ mô tả vật thể, không chứa danh sách hạt.
+TV1 sở hữu snapshot, bên nhận chỉ đọc. getSnapshot trả view có thể được cập nhật tại step/reset kế tiếp; nếu lưu lịch sử phải tự sao chép. Không JSON stringify toàn bộ lưới mỗi khung hình. Không đưa danh sách hạt vào snapshot.
 
-Ví dụ hoàn chỉnh có ở `docs/fixtures/snapshot.v1.json`. Fixture dùng lưới 4×2 cho dễ đọc; cấu hình mục tiêu vẫn là 32×16. Không được hard-code kích thước fixture trong thuật toán.
+Cùng seed, cấu hình, số bước và lệnh áp dụng ở cùng bước phải cho kết quả mô hình lặp lại trong cùng môi trường. Không cam kết GPU giống từng pixel trên mọi máy. Mỗi effect dùng luồng PRNG riêng từ seed+tên hệ; thêm khói không làm thay đổi chuỗi ngẫu nhiên của cháy.
 
-## 6. API của mô hình cháy — TV1
+## 7. API mô hình cháy — TV1
 
 ```js
 const simulation = new CombustionModel({ surface, seed, parameters });
-simulation.ignite({ u, v, radius, power, duration });
+const result = simulation.ignite({ u, v, radius, power, duration });
 simulation.step(dt);
 const snapshot = simulation.getSnapshot();
 simulation.reset({ seed });
 simulation.dispose();
 ```
 
-- Constructor nhận cấu hình surface dạng dữ liệu, không nhận mesh. Snapshot ban đầu: thời gian 0, revision 0, fuel 1; heat/char/ash và bốn intensity bằng 0; phase `unburned`.
-- `step(dt)` đồng bộ, không có `await`, cập nhật vật liệu, phase và intensity; tăng simTime/revision. Trong bản 1, SceneController luôn truyền `dt = 1/60`.
-- `ignite(request)` chỉ đăng ký nguồn nhiệt có thời hạn; không tự chạy bước thời gian và không đặt toàn bộ gỗ sang `flaming`.
-- `reset({seed})` giữ cấu hình surface/parameters, xóa mọi nguồn nhiệt đang hoạt động và khôi phục trạng thái ban đầu.
-- `dispose()` giải phóng tài nguyên do chính mô-đun sở hữu; gọi lặp lại không gây lỗi. Không dùng dispose thay cho reset.
-- `parameters` là cấu hình nội bộ có tài liệu; không đưa ngưỡng cháy vào UI trước khi có giá trị mặc định ổn định.
+Khởi tạo/reset: fuel=coverage=1; heat/char/ash/front và bốn intensity=0; unburned; simTime=revision=0. Step đồng bộ, không await và không phụ thuộc Three.js, tăng thời gian/revision rồi cập nhật snapshot đầy đủ.
 
-`IgnitionRequest`:
+Yêu cầu châm: u/v thuộc [0,1]; radius mét >0 và <=0.1, gợi ý 0.012; power [0,1], gợi ý 1; duration giây mô phỏng >0 và <=5, gợi ý 0.75. Ngoài miền ném RangeError. Lệnh hợp lệ nhưng chọn lỗ trả `{accepted:false,reason:'hole'}`; còn vật liệu trơ trả reason 'no-fuel'; tiếp nhận trả `{accepted:true,reason:'accepted'}`. Không thay đổi mô hình nếu từ chối.
 
-| Trường | Đơn vị / miền | Mặc định gợi ý |
-|---|---|---|
-| `u`, `v` | [0,1], vị trí tâm trên mặt chẻ | Từ thao tác người dùng |
-| `radius` | Mét, > 0, <= 0.5 | 0.08 |
-| `power` | Cường độ cấp nhiệt quy ước [0,1] | 1 |
-| `duration` | Giây mô phỏng, > 0, <= 5 | 0.75 |
+Ignite đăng ký nguồn nhiệt có thời hạn; không tự chạy step hoặc ép phase. Phạm vi theo khoảng cách mét trên giấy: sqrt(((uCell-u)*length)^2+((vCell-v)*width)^2). Nếu radius nhỏ hơn ô, ít nhất tác động ô được chọn còn cháy được. Nguồn nhiệt bên ngoài có thể nung nhiều ô hợp lệ trong bán kính; nó không làm ô gone hiện lại. Điều này khác với liên kết truyền nhiệt qua vật liệu, vốn không bắc qua ô gone. Nhiều nguồn có thể cùng tồn tại, TV1 công bố cách giới hạn tổng nhiệt.
 
-Phạm vi cấp nhiệt là hình tròn theo khoảng cách **trên mặt gỗ**, không phải khoảng cách UV chưa hiệu chỉnh tỉ lệ. Tâm vùng có khoảng cách `sqrt(((uCell-u)*length)^2 + ((vCell-v)*width)^2)`. Nếu bán kính nhỏ đến mức không chứa tâm ô nào, ít nhất cấp nhiệt cho ô chứa điểm được chọn. Không có khái niệm vượt từ một mép sang mép đối diện.
+Duration giảm bằng dt mô phỏng; pause không làm nguồn hết hạn. Cấp nhiệt yếu/ngắn có thể không duy trì cháy, nhưng tham số mặc định phải được thử để demo thành công. Reset xóa nguồn nhiệt đang hoạt động. Dispose chỉ giải phóng tài nguyên của mô-đun, gọi lặp lại không lỗi.
 
-Nguồn nhiệt hoạt động từ thời điểm lệnh được áp dụng đến hết duration theo đồng hồ mô phỏng. Nhiều nguồn có thể cùng tồn tại; TV1 giới hạn tổng nhiệt một cách có tài liệu. Châm lửa yếu/ngắn có thể không tạo được cháy tự duy trì; dữ liệu đề xuất cần được hiệu chỉnh để thao tác mặc định trình diễn được.
+TV1 dùng hai bộ trạng thái hoặc cách tương đương khi truyền nhiệt để thứ tự duyệt không gây lệch hướng. Ghi rõ lân cận bốn/tám ô, điều kiện biên, xử lý gone và ảnh hưởng kích thước lưới. Bản bắt buộc chưa mô phỏng oxy, nước, độ ẩm hoặc gió ảnh hưởng phản ứng.
 
-API phải kiểm tra dữ liệu đầu vào và ném `RangeError` cho giá trị ngoài miền. UI chỉ gửi dữ liệu hợp lệ; bộ điều phối xử lý lỗi để thông báo thay vì làm mất toàn bộ cảnh.
+## 8. EffectSource — TV4 ánh xạ; TV2/TV3 sử dụng
 
-## 7. Nguồn phát EffectSource — TV4 ánh xạ, TV2/TV3 sử dụng
-
-Sau mỗi bước mô phỏng, `LogSurface.createSources(snapshot)` trả mảng nguồn phát theo thứ tự cellId tăng dần:
+PaperSurface.createSources(snapshot) xuất mảng theo cellId tăng dần, chỉ từ ô present và có ít nhất một trong bốn intensity >0:
 
 ```js
 {
-  cellId: 3,
-  position: { x: 0.9, y: 0.5, z: -0.2 }, // tọa độ thế giới, tâm vùng
-  normal: { x: 0, y: 1, z: 0 },           // vector đơn vị
-  areaM2: 0.24,                           // diện tích vùng, > 0
+  cellId: 17,
+  position: { x: -0.012375, y: 0.035, z: -0.065625 }, // tâm ô 17, lưới fixture 12×8
+  normal: { x: 0, y: 1, z: 0 },
+  areaM2: 0.0006496875, // diện tích ô hình học; không nhân coverage trước
+  coverage: 0.6,
+  frontIntensity: 0.9,
   fireIntensity: 0.8,
   smokeIntensity: 0.45,
-  glowIntensity: 0.7,
-  emberIntensity: 0.15
+  glowIntensity: 0.9,
+  emberIntensity: 0.04
 }
 ```
 
-Chỉ xuất vùng có ít nhất một intensity > 0. Mảng có thể rỗng. Mất nguồn không có nghĩa phải xóa ngay các hạt đã sinh. Nguồn có glow nhưng không có fire vẫn là dữ liệu hợp lệ.
+Position thực tế phải là tâm ô: dùng PaperSurface.toWorld(cell.u,cell.v), không copy vị trí minh họa. `areaM2=length*width/(cols*rows)`; coverage giữ riêng. Snapshot và PaperSurface phải cùng cấu hình, khác cấu hình là lỗi.
 
-Snapshot và LogSurface phải có cùng cấu hình surface. Không âm thầm bỏ qua sai lệch lưới. Adapter mẫu kiểm tra điều này.
-
-Tốc độ sinh hạt dùng đơn vị **hạt / m² / giây**:
+Intensity là cường độ trên phần vật liệu còn lại; **chưa bao gồm coverage**. Tốc độ sinh mỗi effect:
 
 ```js
-rateForSource = maxRatePerM2 * source.areaM2 * source.smokeIntensity;
-birthBudget += rateForSource * dt;
+rate = maxRatePerM2 * source.areaM2 * source.coverage * source.smokeIntensity;
+birthBudget += rate * dt;
 births = Math.floor(birthBudget);
 birthBudget -= births;
 ```
 
-Thay intensity phù hợp cho fire/ember. Cách tính theo diện tích ngăn việc tăng số ô vô tình tăng tổng hạt. Đây không phải cam kết mọi hình ảnh ở các độ phân giải sẽ giống hệt nhau.
+Thay smokeIntensity bằng fireIntensity/emberIntensity tương ứng. Không nhân coverage hoặc front thêm lần nữa trong intensity; không dùng số hạt/frame. Quy tắc này giúp giữ tổng rate khi đổi độ mịn lưới trong trường intensity đồng đều. Ánh sáng tổng cũng dùng trọng số areaM2*coverage.
 
-Mỗi effect sở hữu bộ tích lũy phần lẻ của mình. Nếu theo từng cell, giữ phần lẻ khi nguồn tạm biến mất, chỉ reset khi bắt đầu lượt mới; tránh làm mất phần lẻ mỗi lần một nguồn tắt/bật. Nếu số ô nhiều và rate nhỏ gây sinh hạt quá chậm, có thể tích lũy ngân sách tổng rồi chọn nguồn theo trọng số diện tích × intensity. Phương án nào cũng phải giữ tổng rate theo diện tích và tài liệu hóa.
+Ngân sách phần lẻ thuộc effect. Có thể tích lũy tổng rồi chọn nguồn theo trọng số, hoặc giữ phần lẻ theo cell kể cả khi nguồn tạm tắt. Không xả backlog sinh hạt bị bỏ vì vượt capacity. Khi sources rỗng, vẫn cập nhật hạt cũ. Khói có thể sinh từ nguồn không có fire. Hạt lửa hết đời không mặc định đổi thành khói.
 
-Điểm sinh được phân bố trong ô nguồn bằng kích thước ô từ `context.snapshot.surface`; không chỉ sinh tại tâm. Dịch theo normal một khoảng nhỏ để tránh cắt bề mặt. Offset hiển thị không thay đổi vị trí nguồn trong hợp đồng.
+Điểm sinh phân bố trong ô nguồn và dịch nhẹ theo normal; không nhảy sang ô gone. Nếu sau này dùng silhouette mịn trong ô, cần lấy mẫu vị trí hợp lệ theo cùng mask mới. Trong bản nearest, toàn ô present là vùng chọn/hiển thị hợp lệ; coverage là trọng số xấp xỉ, không biểu diễn hình học dưới cấp ô.
 
-## 8. Trường gió chung — TV3
+## 9. Gió và API hiệu ứng
 
 ```js
-const wind = new WindField({ speed: 0.6, angleDeg: 0, gustStrength: 0, seed: 2026 });
+const wind = new WindField({ speed: 0.05, angleDeg: 0, gustStrength: 0, seed });
 wind.setSettings({ speed, angleDeg, gustStrength });
-const velocity = wind.sample(position, simTime);
+wind.sample(position, simTime); // Vec3 vận tốc gió, m/s
 wind.reset({ seed });
 ```
 
-- `speed`: tốc độ gió nền, m/s quy ước, [0,5].
-- `angleDeg`: hướng **gió thổi tới**, trong [0,360). 0° = +X; 90° = +Z; 180° = -X; 270° = -Z.
-- `gustStrength`: biên độ biến thiên tương đối [0,1]. Để 0 khi tích hợp lần đầu.
-- Gió nền: `{x: speed*cos(angle), y: 0, z: speed*sin(angle)}` với angle đổi sang radian.
-- `sample()` trả vận tốc không khí `{x,y,z}` cùng đơn vị tọa độ/giây; không trả lực hay độ dịch chuyển mỗi frame.
-- Khi speed = 0, gió bằng 0; lực nâng do nhiệt vẫn được hiệu ứng tính riêng.
-- `sample(position, simTime)` không được tăng bộ đếm hoặc rút một số ngẫu nhiên mới theo thứ tự gọi. Với cùng dữ liệu đầu vào và seed, phải trả cùng kết quả. Gust nên dùng hàm nhiễu liên tục theo tọa độ/thời gian.
-- Mọi effect đọc cùng instance WindField. Mức bám theo gió có thể khác nhau theo loại hạt. Không gán thẳng vận tốc hạt bằng gió ở mọi bước.
-- Bản 1: gió tác động chuyển động hiệu ứng, chưa tác động tốc độ cháy/truyền nhiệt. Nếu bổ sung tương tác này phải cập nhật mô hình và tài liệu.
-- `reset({seed})` khởi tạo lại phần ngẫu nhiên của gió nhưng giữ settings hiện tại.
+Speed [0,0.5] m/s quy ước, angleDeg [0,360), gustStrength [0,1]. Hướng là nơi gió **thổi tới**: 0°=+X, 90°=+Z, 180°=-X, 270°=-Z. Gió nền = speed*{cos(angle),0,sin(angle)}. Speed=0 không có gió nhưng hạt vẫn có lực nâng quy ước do nhiệt.
 
-## 9. API hệ hạt và hiệu ứng — TV2/TV3
-
-API chung của FireEffect, SmokeEffect và EmberEffect:
+Sample không thay đổi PRNG/bộ đếm theo thứ tự gọi; cùng seed/vị trí/thời gian cho cùng kết quả. Tất cả effect đọc cùng WindField, có hệ số bám gió riêng. Gió bản này chỉ tác động chuyển động hiệu ứng, chưa thổi cong giấy hay thay tốc độ cháy. Reset giữ settings nhưng khởi tạo lại seed.
 
 ```js
 const effect = new SmokeEffect({ scene, capacity, seed, parameters });
-effect.step(dt, context);   // sinh hạt và cập nhật trạng thái theo thời gian mô phỏng
-effect.sync(alpha);         // chỉ chuyển dữ liệu lên GPU; không làm thay đổi tuổi hạt
-effect.getStats();          // { alive, capacity, droppedBirths }
-effect.reset({ seed });     // xóa hạt, phần lẻ emission, thống kê và trạng thái ngẫu nhiên
-effect.dispose();           // gỡ object và hủy geometry/material/texture do nó sở hữu
+effect.step(dt, { simTime, snapshot, sources, wind });
+effect.sync(alpha);
+effect.getStats(); // { alive, capacity, droppedBirths }
+effect.reset({ seed });
+effect.dispose();
 ```
 
-`StepContext`:
+Step sinh/cập nhật/thu hồi hạt bằng giây mô phỏng. SimTime là cuối bước và khớp snapshot.simTime. Sync chỉ chuyển dữ liệu lên GPU, có thể nội suy với alpha [0,1), không tăng tuổi hoặc sinh hạt. Không tự tạo requestAnimationFrame trong effect. Shader chuyển động dùng simTime/tuổi hạt, không đọc Date.now làm hoạt ảnh chạy khi pause.
 
-```js
-{
-  simTime,  // thời gian cuối bước, cùng giá trị snapshot.simTime
-  snapshot, // view chỉ đọc
-  sources,  // view chỉ đọc, khớp snapshot của chính bước này
-  wind      // runtime service có sample(position, simTime)
-}
-```
+Capacity cố định; đầy thì bỏ phần sinh vượt chỗ trống và tăng droppedBirths, không giữ backlog. Hạt hết tuổi hoặc mờ hết phải trả về pool. Reset xóa hạt, phần lẻ, thống kê và seed riêng. Dispose gỡ object/hủy tài nguyên mà mô-đun sở hữu; tránh hủy tài nguyên dùng chung của phần khác.
 
-Các quy tắc bắt buộc:
-
-1. `dt` tính bằng giây mô phỏng; không nhân timeScale thêm lần nữa.
-2. Tuổi hạt tăng bằng dt; vận tốc m/s và gia tốc m/s². Nhiễu hoạt ảnh lấy từ simTime/tuổi hạt, không lấy trực tiếp Date.now hoặc performance.now.
-3. Không có nguồn mới vẫn phải cập nhật các hạt đang sống.
-4. Tuổi thọ hết hoặc alpha giảm về ngưỡng kết thúc thì trả slot về pool.
-5. Không vượt capacity. Khi đầy, bỏ phần sinh mới vượt chỗ trống, tăng droppedBirths; không giữ backlog hạt để xả một đợt sau đó. Ngân sách phần lẻ < 1 được giữ riêng.
-6. Không tự tạo requestAnimationFrame hoặc vòng lặp riêng trong effect.
-7. `sync(alpha)` có thể bỏ qua nội suy ở bản đầu; alpha trong [0,1). Không spawn/update đời sống trong sync/render.
-8. Mỗi effect có luồng số ngẫu nhiên riêng, bắt nguồn từ seed chung và tên effect. Thêm khói không được làm thay đổi chuỗi ngẫu nhiên của mô hình cháy.
-9. Hạt lửa hết đời không mặc định biến thành hạt khói. Các effect sinh độc lập từ cùng mô hình gỗ.
-
-TV3 cung cấp ParticlePool/ParticleSystem sớm; TV2 dùng chung nền tảng nhưng sở hữu shader và tham số lửa. Cả hai thống nhất tối thiểu các trường nội bộ: position, velocity, age, lifetime, size, alpha. Đây là API nội bộ TV2/TV3, không làm phình SimulationSnapshot.
-
-### 9.1. Giao diện pool tối thiểu để TV2/TV3 bắt đầu độc lập
-
-Trong bản 1 chốt sẵn API sau; TV3 triển khai, TV2 viết FireEffect theo API này:
+## 10. Pool dùng chung — TV3 triển khai, TV2 sử dụng
 
 ```js
 const pool = new ParticlePool(capacity);
-const id = pool.acquire();       // số nguyên slot, hoặc -1 nếu đầy
-const a = pool.arrays;           // đối tượng chứa các TypedArray cố định
-pool.forEachAlive(id => { /* cập nhật slot đang sống */ });
-pool.release(id);                // trả true nếu đã thu hồi, false nếu slot không sống
-pool.reset();                   // aliveCount = 0; xóa dữ liệu và khôi phục danh sách trống
-pool.aliveCount;                // số nguyên hiện đang sống
-pool.capacity;                  // số nguyên cố định, > 0
+const id = pool.acquire(); // số slot hoặc -1 nếu đầy; dữ liệu slot được đưa về 0
+const a = pool.arrays;
+pool.forEachAlive(id => { /* cập nhật; được release chính id đang duyệt */ });
+pool.release(id); // true nếu thu hồi, false nếu không sống
+pool.reset();
+pool.aliveCount;
+pool.capacity;
 ```
 
-`pool.arrays` có các `Float32Array(capacity)`: `x`, `y`, `z`, `vx`, `vy`, `vz`, `age`, `lifetime`, `size`, `alpha`. Các mảng giữ nguyên tham chiếu đến khi dispose/thay cả pool. `size` là kích thước cơ sở toàn phần của hạt tính bằng mét quy ước; shader có thể suy ra chiều cao/chiều rộng từ tỷ lệ riêng của effect. Alpha thuộc [0,1].
+Arrays: Float32Array(capacity) cho x,y,z,vx,vy,vz,age,lifetime,size,alpha. Position mét, velocity m/s, age/lifetime giây, size kích thước cơ sở toàn phần mét, alpha [0,1]. Effect phải gán lifetime>0 sau acquire, trước update/render. ID có thể tái sử dụng, không giữ như mã hạt vĩnh viễn.
 
-`acquire()` đánh dấu slot sống, đưa tất cả trường của slot về 0. Effect phải gán lifetime > 0 và dữ liệu khởi tạo trước khi cập nhật/render. ID chỉ có ý nghĩa trong chính pool đó, được tái sử dụng sau release và không được giữ như mã hạt vĩnh viễn.
+Không acquire trong forEachAlive. Được release slot đang duyệt; pool không được bỏ sót/duyệt hai lần các slot còn lại. Trình tự effect là sinh trước, cập nhật sau. Mảng giữ nguyên tham chiếu; trường phụ theo slot thuộc effect và phải khởi tạo lại khi acquire.
 
-Trong `forEachAlive`, được release chính slot đang duyệt; pool phải bảo đảm các slot còn lại không bị bỏ sót hoặc duyệt hai lần. Không acquire slot mới bên trong callback này. Trình tự effect: sinh hạt trước, sau đó cập nhật toàn bộ hạt sống. Thuộc tính bổ sung như góc xoay/noise seed do từng effect giữ trong TypedArray riêng theo cùng slot; khi acquire phải khởi tạo lại.
+ParticleSystem là lớp hỗ trợ nội bộ, FireEffect không bắt buộc kế thừa. TV2 có thể dùng mock đúng API khi TV3 chưa xong; chỉ ghép một pool dùng chung về thiết kế vào main.
 
-`ParticleSystem` là lớp trợ giúp nội bộ do TV3 phát triển, không bắt buộc FireEffect kế thừa. Phần kết nối công khai vẫn là step/sync/getStats/reset/dispose. TV2 có thể dùng pool giả trong nhánh thử theo đúng API này trong lúc TV3 triển khai, nhưng không ghép hai ParticlePool khác nhau vào main.
-
-`LogMaterial` và `FireLight` không cần vòng đời hạt:
+## 11. PaperMaterial, texture và phép chọn
 
 ```js
-logMaterial.sync(snapshot);
-fireLight.sync(snapshot, sources);
+const paperMaterial = new PaperMaterial(snapshot);
+paperMaterial.sync(snapshot);
+paperMaterial.setDebugMode('coverage');
+const paper = createPaperMesh(snapshot.surface, paperMaterial.material);
+const mask = new PaperMask(snapshot);
+mask.sync(snapshot);
+mask.sample(u,v);
 ```
 
-Chúng chỉ đọc dữ liệu. Ánh sáng tổng nên dùng cường độ có trọng số diện tích, tránh tăng độ sáng chỉ vì chia lưới mịn hơn. Nếu TV2 dùng DataTexture RGBA cho vật liệu, thứ tự kênh là **R=heat, G=char, B=ash, A=fuel**, miền [0,1]. Với byte dùng round(value*255). Texel có chỉ số id đúng mục 3; hàng 0 ứng với v thấp, không tự đảo trục; cấu hình texture phải được kiểm tra bằng fixture.
+Hai texture byte RGBA, đúng kích thước cols×rows, thứ tự texel theo id:
 
-## 10. Thời gian và thứ tự cập nhật — TV1/TV4
+| Texture | R | G | B | A |
+|---|---|---|---|---|
+| stateMap | heat | char | ash | fuel |
+| maskMap | coverage | frontIntensity | glowIntensity | phaseIndex |
 
-- Đơn vị thời gian chung là giây. Bước cố định `fixedDt = 1/60`.
-- `wallDt` lấy từ chênh lệch timestamp của requestAnimationFrame rồi chia 1000.
-- `timeScale` thuộc [0.25,4], chỉ áp dụng tại SimulationClock.
-- Giới hạn wallDt nhận mỗi frame là 0.1 giây và tối đa 8 substep. Nếu quá tải, bỏ phần backlog nguyên bước, giữ phần lẻ và báo số giây mô phỏng bị bỏ. Khi đó mô phỏng có thể chậm hơn thời gian thật; đây là giới hạn bảo vệ, không phải nhảy thời gian.
-- Có sẵn `src/core/SimulationClock.js` cho cơ chế trên.
+Các trường [0,1] mã hóa round(value*255). PhaseIndex là byte nguyên 0..6 theo enum unburned,heating,flaming,smoldering,cooling,spent,gone (không nhân 255 trước khi ghi); shader đọc bằng channel*255. Cả hai texture nearest, không flipY/mipmap, không color space cho dữ liệu. LookupUV lấy đúng tâm ô. Mode: off,heat,fuel,char,coverage,front,phase. Lỗ vẫn ẩn ở mọi mode, không tự tô lỗ thành giấy để debug.
 
-Thứ tự chuẩn trong SceneController:
+Shader bỏ vẽ cả màu lẫn chiều sâu của lỗ bằng discard, không dùng một tấm hình chữ nhật màu đen che lên. DoubleSide cho giấy mỏng; mọi depth/shadow pass bổ sung sau cũng phải dùng cùng mask. PaperMaterial mẫu chưa có shadow pass tùy chỉnh; không bật bóng nguyên tấm rồi coi là đã đúng lỗ.
+
+TV2 bổ sung chi tiết viền, sém, glow và lửa. Không đổi UV/mask khi TV4 chưa cập nhật picking. TV4 kiểm tra mask khi người dùng chọn; TV1 vẫn xác thực trạng thái tại thời điểm áp dụng lệnh để xử lý trường hợp giấy đã mất giữa lúc click và step.
+
+## 12. Đồng hồ và thứ tự cập nhật
+
+FixedDt=1/60 giây, timeScale [0.25,4] chỉ nhân tại SimulationClock. WallDt lấy chênh timestamp requestAnimationFrame chia 1000; nhận tối đa 0.1 giây/frame và 8 substep. Nếu quá tải, bỏ backlog nguyên bước, giữ phần lẻ, báo droppedSimulationSeconds; có thể chậm hơn thời gian thực thay vì nhảy mô phỏng.
 
 ```js
-// 1. Đọc lệnh UI trước khi chạy các bước thời gian.
 drainCommands();
-
-// 2. Clock là nơi duy nhất áp dụng pause/timeScale.
 const frame = clock.advance(wallDt, runtimeSettings, (dt, nextTime) => {
   simulation.step(dt);
   const snapshot = simulation.getSnapshot();
-  // snapshot.simTime phải gần nextTime, sai số <= 1e-6 trong phiên thử.
   const sources = surface.createSources(snapshot);
   const context = { simTime: nextTime, snapshot, sources, wind };
   fire.step(dt, context);
   smoke.step(dt, context);
   embers.step(dt, context);
 });
-
-// 3. Dựng hình đúng một lần sau tất cả substep.
 const snapshot = simulation.getSnapshot();
 const sources = surface.createSources(snapshot);
-logMaterial.sync(snapshot);
+paperMaterial.sync(snapshot);
+mask.sync(snapshot);
 fireLight.sync(snapshot, sources);
-fire.sync(frame.alpha);
-smoke.sync(frame.alpha);
-embers.sync(frame.alpha);
+fire.sync(frame.alpha); smoke.sync(frame.alpha); embers.sync(frame.alpha);
 debugView.sync(snapshot, { fire: fire.getStats(), smoke: smoke.getStats(), embers: embers.getStats() });
 renderer.render(scene, camera);
 ```
 
-Đây là ví dụ tích hợp khi đủ mô-đun, **không phải mã đang chạy trong preview bộ khung**. Có thể tái sử dụng nguồn phát/bộ nhớ sau này mà không đổi ý nghĩa hợp đồng.
+Đây là pseudocode tích hợp khi các mô-đun hoàn thành; preview hiện tại chưa chạy vòng cháy. Snapshot.simTime phải khớp nextTime, sai số kiểm tra <=1e-6 trong phiên thử. Mỗi frame dựng hình một lần; đừng nhân dt/timeScale lần nữa trong effect. Có thể tái sử dụng texture/source buffers khi tối ưu mà không đổi contract.
 
-Không nhân intensity với FPS. Các animation shader phải lấy simTime để dừng đúng khi pause.
-
-## 11. Lệnh UI, pause, reset và đổi tab
-
-TV4 giữ hàng đợi lệnh. Bộ lệnh bản 1:
+## 13. Lệnh, pause, reset, đổi tab
 
 ```js
-{ type: 'ignite', payload: { u: 0.25, v: 0.5, radius: 0.08, power: 1, duration: 0.75 } }
-{ type: 'set-wind', payload: { speed: 0.6, angleDeg: 90, gustStrength: 0 } }
-{ type: 'set-paused', payload: { paused: true } }
-{ type: 'set-time-scale', payload: { timeScale: 2 } }
-{ type: 'set-debug-mode', payload: { mode: 'heat' } }
-{ type: 'reset', payload: { seed: 2026 } }
+{ type:'ignite', payload:{u:0.25,v:0.5,radius:0.012,power:1,duration:0.75} }
+{ type:'set-wind', payload:{speed:0.05,angleDeg:90,gustStrength:0} }
+{ type:'set-paused', payload:{paused:true} }
+{ type:'set-time-scale', payload:{timeScale:2} }
+{ type:'set-debug-mode', payload:{mode:'coverage'} }
+{ type:'reset', payload:{seed:2026} }
 ```
 
-Mode hợp lệ: `off`, `heat`, `fuel`, `char`, `phase`. Preview hiện tại chỉ kiểm tra một số trường fixture, chưa thực hiện bộ lệnh này.
+TV4 sở hữu hàng đợi; xử lý theo thứ tự trước substep, không sửa giữa step. UI/picking không sửa trực tiếp cell. Ignite lúc pause có thể đăng ký nguồn nhưng chỉ tiêu thụ duration khi tiếp tục step; chưa có lửa xuất hiện ngay khi đang dừng.
 
-- Lệnh được xử lý theo thứ tự tới, trước substep kế tiếp; không sửa state giữa một step.
-- Khi pause, camera và UI vẫn dùng được, nhưng simTime, nhiệt, nguồn nhiệt có thời hạn, tuổi hạt, phát hạt và nhiễu hoạt ảnh đều dừng.
-- Lệnh ignite khi pause có thể được đăng ký vào mô hình nhưng nguồn chỉ bắt đầu tiêu thụ duration khi bước mô phỏng tiếp theo chạy; không tự hiện lửa ngay lúc pause.
-- Pause không tích lũy thời gian chờ; xóa phần lẻ clock khi pause.
-- Reset thực hiện nguyên khối: đặt lại simulation và clock, reset ba effect và wind theo seed, xóa nguồn phát/bộ đệm/texture cũ, reset bộ đếm debug.
-- Reset giữ nguyên camera, settings gió, timeScale, chất lượng và trạng thái pause. Nếu đang pause thì hiển thị gỗ nguyên và vẫn pause. Seed lấy từ payload, không tự sinh ngẫu nhiên.
-- Khi gặp reset trong hàng đợi, bỏ tất cả lệnh ignite chưa áp dụng trước reset. Lệnh tới sau reset được xử lý cho lượt mới. Không để nguồn nhiệt cũ sống qua reset.
-- Khi tab bị ẩn: bỏ qua cập nhật thời gian. Khi hiện lại: đồng bộ lại timestamp và gọi clock.clearBacklog(); không bù thời gian tab bị ẩn. Không tự thay đổi lựa chọn pause của người dùng.
+Pause dừng nhiệt, mất giấy, nguồn nhiệt, tuổi hạt, sinh hạt và hoạt ảnh shader; camera/UI vẫn dùng được. Clock xóa phần lẻ khi pause, không tích lũy thời gian chờ.
 
-## 12. Seed, dữ liệu mẫu và phát triển song song
+Reset nguyên khối: simulation, clock, các effect, wind seed, PaperMask, texture dữ liệu, source/emission buffers, debug counters; giấy trở lại nguyên vẹn, coverage=1 ở mọi ô. Giữ camera, gió, chất lượng, timeScale và trạng thái pause. Xóa lệnh ignite chưa áp dụng trước reset; lệnh tới sau reset thuộc lượt mới.
 
-Với cùng cấu hình, seed, số bước và lệnh ở cùng bước, mô hình cháy phải cho kết quả lặp lại trong cùng môi trường. Không cam kết hình ảnh GPU giống từng pixel trên mọi thiết bị.
+Tab ẩn: không cập nhật thời gian; khi trở lại đồng bộ timestamp và clearBacklog, không bù thời gian đã ẩn hoặc đổi lựa chọn pause của người dùng.
 
-Fixture `snapshot.v1.json` có các vùng nguyên, nóng, có lửa, âm ỉ và nguội; dùng để phát triển shader/khói trước khi mô hình cháy xong. `assertSnapshot()` kiểm tra cấu trúc, miền số, thứ tự ô và tổng vật liệu; không chứng minh thuật toán cháy đúng hoặc cường độ phù hợp với phase. Việc kiểm tra ngữ nghĩa đó thuộc TV1.
+## 14. Fixture và checklist nghiệm thu
 
-Cách làm độc lập:
+Fixture chung: docs/fixtures/paper-snapshot.v2.json, 12×8, đủ bảy phase, gồm lỗ bên trong, ô chỉ có khói và phần tro nguội. Đừng xem revision=simTime=0 của fixture như trạng thái khởi tạo thật: đây là ảnh chụp tổng hợp để phát triển song song, không do thuật toán cháy tạo ra.
 
-| Thành viên | Bắt đầu ngay từ | Đầu ra tuần đầu |
-|---|---|---|
-| TV1 | SurfaceConfig và kiểu CellSnapshot | Mô hình có API mục 6; snapshot thật vượt qua assertSnapshot |
-| TV2 | Fixture và LogSurface.createSources | Lửa và vật liệu đọc đúng intensity/heat/char |
-| TV3 | Fixture, nguồn phát và API mục 8–9 | Hệ hạt, khói và trường gió dùng cùng đơn vị |
-| TV4 | Preview hiện có và bộ lệnh mục 11 | SceneController, chọn điểm và UI; ghép các API khi sẵn sàng |
+- [ ] Cả nhóm dùng v2.0.0 và cùng SurfaceConfig.
+- [ ] Bốn góc UV và biên u/v=1 chọn đúng ô, không lật trục.
+- [ ] Lỗ thủng nhìn xuyên xuống nền; không chỉ đổi thành màu đen.
+- [ ] Click lỗ bị chặn ở UI và model; tro spent không có nhiên liệu cũng bị từ chối.
+- [ ] Gone không phát hiệu ứng, truyền nhiệt qua vật liệu hoặc xuất hiện lại trước reset.
+- [ ] Fuel=0 chưa bắt buộc coverage=0; còn than có thể âm ỉ, còn tro có thể che nền.
+- [ ] Viền lạnh không phát sáng/lửa; lửa xuất hiện từ vùng front đang hoạt động.
+- [ ] Khói vẫn phát khi fireIntensity=0; hạt cũ sống tiếp khi sources rỗng.
+- [ ] Gió đúng bốn hướng; pause/timeScale/reset/tab đúng mục 13.
+- [ ] Tăng độ mịn lưới không tự nhân tổng rate; coverage chỉ tính một lần.
+- [ ] 30/60/120 FPS cho thời gian và lượng phát tương đương khi chưa quá tải.
+- [ ] Nhiều lần reset không tăng số object, listener, texture, hạt hoặc nguồn sáng.
+- [ ] npm test và npm run build thành công trước PR.
 
-Không viết lại fixture thủ công theo cấu trúc riêng của mỗi thành viên. Không giả vờ dữ liệu mẫu đã thể hiện quá trình cháy.
+Test nền tảng không chứng minh cháy lan tự nhiên hay shader đạt chất lượng hình ảnh. TV1 bổ sung test chuyển trạng thái, coverage giảm và không bắc cầu lỗ; cả nhóm kiểm tra hình ảnh/hiệu năng trên máy trình diễn.
 
-## 13. Checklist kiểm tra tích hợp
+## 15. Phân công kết nối và migration
 
-- [ ] Cả nhóm dùng cùng contractVersion và cấu hình surface.
-- [ ] Bốn góc mặt gỗ khớp UV logic; u/v=1 chọn đúng vùng cuối.
-- [ ] Snapshot có đủ vùng và không chứa NaN hoặc số ngoài miền.
-- [ ] Châm một vùng làm các hiệu ứng xuất hiện đúng vùng; không bị lật hàng/đầu gỗ.
-- [ ] Vùng có smokeIntensity > 0 và fireIntensity = 0 vẫn phát khói.
-- [ ] Mảng sources rỗng vẫn cho hạt cũ tiếp tục sống.
-- [ ] Gió 0°, 90°, 180°, 270° phản ứng theo đúng quy ước hướng thổi tới.
-- [ ] 30/60/120 FPS cho số bước và lượng phát hạt tương đương khi chưa chạm giới hạn quá tải.
-- [ ] Cùng intensity đồng đều, đổi lưới 16×8 sang 32×16 không nhân bốn tổng rate phát hạt.
-- [ ] Pause/continue không làm hạt già đi hoặc nguồn châm hết hạn trong thời gian chờ.
-- [ ] timeScale chỉ được nhân một lần.
-- [ ] Reset lặp lại không tích lũy hạt, nguồn sáng, listener hoặc nguồn nhiệt.
-- [ ] Đổi tab không khiến mô phỏng nhảy qua một đoạn lớn.
-- [ ] Hết nguồn cháy thì hạt còn lại tan hết; không sinh thêm vì backlog cũ.
-- [ ] npm test và npm run build thành công trước khi ghép vào main.
+TV1 xuất snapshot thật đúng API; TV2/TV3 bắt đầu từ fixture và createSources; TV4 thay fixture bằng model khi sẵn sàng. Chi tiết mốc và file bàn giao: team-assignments.md. Không tự thay schema trong nhánh hiệu ứng.
 
-Các test hiện có chỉ xác minh fixture, ánh xạ, diện tích nguồn và đồng hồ. TV1 bổ sung test cho mô hình; TV2/TV3/TV4 cùng kiểm tra hình ảnh trên máy trình diễn.
+Thay đổi so với bộ khung trước: LogSurface -> PaperSurface; LogMaterial -> PaperMaterial; LogMesh -> PaperMesh; log shader -> paper shader; surface.id -> paper-sheet; topY -> height; thêm coverage/frontIntensity/gone; thêm PaperMask/paperRules; rate phát hạt tính coverage đúng một lần; fixture v1 không còn hợp lệ. SimulationClock và API pool/effect cơ bản giữ nguyên.
 
-## 14. Thay đổi hợp đồng và giới hạn bản 1
+Mọi thay đổi schema phải sửa cùng contract, JSDoc, fixture, validator và bên sử dụng, được TV1 và ít nhất một người nhận dữ liệu duyệt. So khớp phiên bản chính xác; không bỏ qua lỗi version. Thêm trường công khai nâng minor; đổi tên/đơn vị/ý nghĩa nâng major. Sửa văn phong không đổi schema không cần nâng version.
 
-Người đề xuất đổi cấu trúc phải mở PR sửa cùng lúc tài liệu này, kiểu JSDoc, fixture, validator và các phần đang dùng trường thay đổi. TV1 và ít nhất một người tiêu thụ dữ liệu duyệt PR.
-
-Phiên bản được so khớp chính xác. Thêm trường công khai nâng minor (ví dụ 1.1.0); đổi tên, đơn vị hoặc ý nghĩa trường nâng major (2.0.0). Sửa văn phong không đổi dữ liệu không cần đổi contractVersion. Không tự bỏ qua sai phiên bản để chương trình tiếp tục chạy.
-
-Giới hạn đã chốt: một mặt phẳng cố định; chưa mô phỏng cháy bên trong thể tích gỗ, biến dạng/gãy, nước, oxy hay độ ẩm. Shader bề mặt và hướng nguồn phải tuân theo mặt phẳng này. Muốn mở rộng sang bề mặt cong/mesh di động cần hợp đồng ánh xạ mới và dữ liệu surfaceId phù hợp.
+Giới hạn bắt buộc: giấy phẳng, cố định; chưa có cơ học cong/rách/tách mảnh, chất lưu, oxy/nước/độ ẩm. Tro rơi, smoke ribbon và glow hậu kỳ là mở rộng sau khi các chức năng chính hoàn thiện.

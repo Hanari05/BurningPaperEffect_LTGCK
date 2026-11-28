@@ -1,53 +1,45 @@
-# Quy trình làm việc nhóm
+# Quy trình nhóm — PaperFire
 
-## Khởi động song song
+## Bắt đầu
 
-1. TV4 đưa bộ khung lên kho chung và kiểm tra cả nhóm chạy được cùng một phiên bản.
-2. Cả nhóm duyệt data-contract.md. Đọc kỹ mục tọa độ, nguồn phát và thứ tự cập nhật.
-3. TV1 bắt đầu CombustionModel từ SurfaceConfig. Trong lúc chờ, TV2/TV3 dùng fixture chung.
-4. TV3 cung cấp pool/API hạt tối thiểu sớm cho TV2. Hai người không cùng viết lại ParticleSystem.
-5. TV4 dựng bộ điều phối và lệnh UI bằng adapter, không sửa thuật toán các phần khác để “ghép tạm”.
+1. TV4 đưa nội dung bộ khung PaperFire vào kho nhóm và xác nhận npm ci/test/dev chạy trên cả bốn máy.
+2. Cả nhóm chốt contract v2.0.0; đọc kỹ coverage, gone, front và quy tắc mask CPU/GPU.
+3. TV1 làm model theo API; TV2/TV3 dùng fixture, không đợi model thật.
+4. TV3 bàn giao pool tối thiểu sớm cho TV2. TV4 lập một SceneController để ghép.
+5. Điền tên và người review theo team-assignments.md.
 
-## Các PR đầu tiên
+## PR đầu tiên
 
-| Nhánh gợi ý | Người | Phạm vi PR đầu | Người kiểm tra |
+| Nhánh | Người | Nội dung | Review |
 |---|---|---|---|
-| feat/combustion-api | TV1 | CombustionModel khởi tạo/reset/snapshot đúng contract, chưa cần cháy đẹp | TV4 |
-| feat/fire-preview | TV2 | FireEffect đọc fixture, có step/sync/reset/dispose | TV3 |
-| feat/particle-core | TV3 | Pool, API hạt, WindField tối thiểu; thống nhất cách dùng cho lửa | TV2 |
-| feat/scene-controller | TV4 | Chuyển main sang bộ điều phối, giữ chế độ fixture khi mô hình chưa xong | TV1 |
+| feat/paper-combustion | TV1 | Khởi tạo/reset/ignite/snapshot đúng hợp đồng | TV4 |
+| feat/paper-fire | TV2 | FireEffect từ fixture; nhận gió; PaperMaterial giữ mask đúng | TV3 |
+| feat/particle-core | TV3 | Pool và WindField tối thiểu cho cả nhóm | TV2 |
+| feat/paper-controller | TV4 | SceneController, chọn điểm và chặn châm vào lỗ/tro | TV1 |
 
-Đây là nhánh theo đầu việc ngắn, không phải bốn nhánh giữ riêng cả tháng. Ghép thường xuyên; sau khi PR vào main thì tạo nhánh mới từ main mới nhất.
+Nhánh ngắn theo tính năng, cập nhật từ main và ghép thường xuyên. Không giữ bốn bản main riêng tới cuối tháng.
 
-## Quyền sở hữu và tránh xung đột
+## Quyền sửa và dữ liệu chung
 
-- Chỉ TV4 sửa main.js/SceneController trong một thời điểm. Thành viên khác thay đổi API bằng PR mô-đun kèm hướng dẫn kết nối.
-- TV1 điều phối thay đổi shared/contracts, assertSnapshot và fixture. Người nhận dữ liệu phải duyệt.
-- TV3 điều phối particles và WindField; TV2 góp yêu cầu qua PR/issue.
-- Không tự nâng Three.js/Vite hoặc thay cấu hình surface trên nhánh hiệu ứng. Mở PR cấu hình riêng và cập nhật lockfile.
-- Trước khi mở PR, cập nhật nhánh theo main và tự chạy test/build. Nếu chưa có npm dependencies thì npm ci trước.
+TV4 điều phối main/SceneController/PaperMesh/PaperMask. TV1 điều phối contracts/paperRules/fixture/validator. TV2 sửa PaperMaterial/shader; đổi silhouette phải có TV4 review và cập nhật mask CPU cùng lúc. TV3 điều phối particles/WindField.
 
-## Điều kiện ghép PR
+Không tự nâng thư viện hoặc đổi đơn vị/surface giữa nhánh hiệu ứng. Thay schema phải sửa cả kiểu, validator, fixture, docs và bên sử dụng. Không giữ fixture v1 bên đường chạy giấy.
 
-- Chạy được npm test và npm run build.
-- Có mô tả đầu vào/đầu ra và thay đổi tham số.
-- Hiệu ứng có ảnh/video và bước tái hiện. Các thay đổi mô hình có test hành vi phù hợp.
-- Không có vòng requestAnimationFrame riêng trong effect.
-- Không có phụ thuộc mạng khi chạy ứng dụng.
-- Không có node_modules, dist, khóa truy cập hoặc tài nguyên không rõ nguồn.
-- Ít nhất một người khác kiểm tra bản chạy; ghi giới hạn còn lại rõ ràng.
+## Điều kiện ghép
 
-## Ghép theo mốc
+- npm test và npm run build thành công.
+- Có bước tái hiện; thay đổi hình ảnh có ảnh/video.
+- Giải thích thay đổi đầu vào/đầu ra và tham số.
+- Picking/render cùng mask; không châm hoặc phát hạt ở gone.
+- Reset/pause/thời gian/tài nguyên được kiểm tra theo phạm vi thay đổi.
+- Không có vòng lặp riêng trong effect hoặc phụ thuộc CDN khi chạy.
+- Không có node_modules/dist/bí mật/tài nguyên không rõ nguồn trong PR.
+- Một thành viên khác kiểm tra trước khi ghép.
 
-- Tuần 1: gỗ + lửa + khói từ fixture, từng phần reset được.
-- Tuần 2: thay fixture bằng snapshot mô hình thật; chạy một chu trình đủ giai đoạn và điều khiển gió.
-- Tuần 3: đủ tính năng cốt lõi, debug và cấu hình chất lượng. Dừng thêm tính năng lớn.
-- Tuần 4: sửa lỗi, đo máy trình diễn, hoàn thành báo cáo, thử bộ nộp và tập bảo vệ.
+Mỗi issue ghi người làm, phụ thuộc, file sửa, tiêu chí nghiệm thu và PR. Mỗi người ghi báo cáo phần mình trong lúc làm; TV4 tổng hợp, không viết thay cả nhóm.
 
-## Nội dung mỗi issue
+## Mốc và bộ nộp
 
-Mục tiêu cụ thể; người phụ trách; phụ thuộc; file dự kiến sửa; tiêu chí nghiệm thu; ảnh/video hoặc log kiểm tra; liên kết PR.
+Tuần 1 chạy chung fixture; tuần 2 có chu trình giấy cháy thật; tuần 3 đủ chức năng và dừng thêm tính năng lớn; tuần 4 kiểm thử, báo cáo, đóng gói và tập bảo vệ. Chi tiết ở team-assignments.md.
 
-## Bộ nộp
-
-Commit mã nguồn và tài liệu gốc. Đưa ZIP bản chạy, PDF và video dự phòng vào GitHub Release. Kiểm tra cách mở đã thống nhất với giảng viên: bản build mặc định cần được phục vụ qua máy chủ cục bộ, không mặc định chạy bằng cách nhấp index.html.
+Thống nhất sớm với giảng viên cách mở bộ nộp. Build mặc định dùng máy chủ cục bộ, không mặc định double-click HTML. Commit mã và tài liệu gốc; đính kèm ZIP/PDF/video vào Release; kiểm tra máy trình diễn khi không có mạng sau khi đã cài/đóng gói tài nguyên.

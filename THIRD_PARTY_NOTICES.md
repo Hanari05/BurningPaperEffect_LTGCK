@@ -13,7 +13,7 @@ Giữ thông báo bản quyền/giấy phép của thư viện khi phân phối.
 
 ## Tài nguyên của nhóm
 
-Bộ khung chưa dùng texture, mô hình hoặc âm thanh tải ngoài. Hình gỗ preview được tạo bằng hình học và màu cơ bản. Fixture, adapter, đồng hồ và tài liệu là phần soạn cho bộ khung dự án.
+Bộ khung chưa dùng texture, mô hình hoặc âm thanh tải ngoài. Mặt giấy, shader nền và texture dữ liệu preview được tạo bằng mã; không dùng ảnh giấy tải ngoài. Fixture, adapter, đồng hồ và tài liệu là phần soạn cho bộ khung dự án.
 
 Khi bổ sung tài nguyên, ghi tên tệp, tác giả, URL nguồn, giấy phép và thay đổi của nhóm vào bảng sau. Không suy luận rằng mọi ảnh tìm trên mạng đều được phép đóng gói vào sản phẩm.
 
