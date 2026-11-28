@@ -33,7 +33,7 @@ paperfire-starter/
 │   │   └── CombustionModel.js                [TV1] API công khai
 │   ├── scene/
 │   │   ├── PaperSurface.js                   [có, TV4] tọa độ và nguồn phát
-│   │   ├── PaperMesh.js                      [có, TV4] mặt giấy và UV
+│   │   ├── PaperMesh.js                      [có, TV4] tự dựng hình giấy, kích thước và UV
 │   │   ├── PaperMask.js                      [có, TV4] chọn vùng còn giấy
 │   │   └── createScene.js                    [TV4]
 │   ├── environment/WindField.js              [TV3]
@@ -82,6 +82,8 @@ paperfire-starter/
 ```
 
 Simulation quyết định giấy mất; PaperMaterial chỉ vẽ; PaperMask dùng chung paperRules để picking khớp shader. Không để mỗi phần có một bản burn mask riêng. Texture/geometry nền được tạo bằng mã; GLSL import bằng hậu tố ?raw qua Vite.
+
+TV4 tiếp nhận và hoàn thiện hình giấy/UV trong tuần 1; TV2 phụ trách chất liệu, màu và vân giấy. Ảnh vân giấy có sẵn là tùy chọn do TV2 bổ sung kèm nguồn/giấy phép; hình học phẳng được tự dựng bằng mã. Chi tiết công việc, sản phẩm và nghiệm thu nằm trong team-assignments.md.
 
 Không tạo file JS rỗng chỉ để đủ cây. Khi mô-đun chưa có, preview dùng fixture; không import tệp không tồn tại. Fixture phải được bỏ khỏi đường chạy chính khi nối mô hình thật.
 
