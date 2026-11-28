@@ -49,7 +49,6 @@ Các thư mục rỗng được giữ bằng `.gitkeep`; các mô-đun ghi “d�
 
 ## Những việc cần thống nhất ngày đầu
 
-- Điền tên thật thay cho TV1–TV4 trong bảng phân công của nhóm.
 - Chọn máy trình diễn và trình duyệt mục tiêu.
 - Dùng cấu hình mặt phẳng cố định và cùng một quy ước UV trong hợp đồng.
 - Bảo đảm cả bốn người đều chạy được npm test và npm run dev.
