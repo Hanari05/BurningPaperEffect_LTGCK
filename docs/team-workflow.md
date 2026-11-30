@@ -27,7 +27,7 @@ Không tự nâng thư viện hoặc đổi đơn vị/surface giữa nhánh hi�
 
 ## Điều kiện ghép
 
-- npm test và npm run build thành công.
+- npm test và npm run build thành công; dist chỉ có một index.html vượt qua verify:singlefile. Tài nguyên mới phải được import/nhúng từ src/assets.
 - Có bước tái hiện; thay đổi hình ảnh có ảnh/video.
 - Giải thích thay đổi đầu vào/đầu ra và tham số.
 - Picking/render cùng mask; không châm hoặc phát hạt ở gone.

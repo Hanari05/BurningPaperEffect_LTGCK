@@ -9,7 +9,8 @@ Các bước tái hiện, cấu hình và kết quả mong đợi. Đính kèm �
 ## Checklist
 
 - [ ] npm test thành công.
-- [ ] npm run build thành công.
+- [ ] npm run build thành công và dist chỉ có một index.html.
+- [ ] Tài nguyên mới được nhúng; đã kiểm tra trực tiếp file:// khi thay đổi phần nạp tài nguyên hoặc cấu hình build.
 - [ ] Đúng data-contract.md, hoặc đã sửa đồng bộ contract/fixture/validator/các phần sử dụng.
 - [ ] Reset/pause và vòng đời tài nguyên đã được kiểm tra nếu có liên quan.
 - [ ] Ghi nguồn tài nguyên và cập nhật tài liệu/tham số.

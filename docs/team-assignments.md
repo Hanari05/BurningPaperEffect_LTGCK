@@ -20,7 +20,7 @@ Các đường dẫn mã ở bảng tính từ src/ nếu không ghi tests/ ho�
 | 3 | Chỉnh lưỡi lửa, chi tiết viền không đều và glow; xử lý trong suốt/depth; cải thiện mask cùng TV4 nếu cần | Ảnh/video so sánh; PR mask CPU/GPU đồng bộ nếu đổi silhouette | Pause dừng cả shader; không tạo lỗ chỉ trên GPU; ánh sáng không tăng theo số ô |
 | 4 | Tối ưu hình ảnh, sửa lỗi và ghi phần shader/vật liệu | docs/report/03-fire-and-materials.md; docs/images/fire/ | Có giải thích kênh texture, shader, tham số, giới hạn và tài nguyên tham khảo |
 
-TV2 phụ trách chất liệu và vân giấy, phối hợp hình học do TV4 cung cấp. Nếu cần ảnh vân giấy có sẵn để hoàn thiện hình ảnh, TV2 đưa ảnh vào public/textures/ và ghi tác giả, nguồn, giấy phép trong THIRD_PARTY_NOTICES.md. Texture giấy là tùy chọn; không dùng ảnh cháy sẵn thay dữ liệu mô phỏng. TV2 không tự quyết định mất giấy bằng công thức riêng trong shader. TV1 quyết định coverage; TV2 trình bày dữ liệu đó. Tinh chỉnh màu/nhiễu không đổi mask có thể làm độc lập.
+TV2 phụ trách chất liệu và vân giấy, phối hợp hình học do TV4 cung cấp. Nếu cần ảnh vân giấy có sẵn để hoàn thiện hình ảnh, TV2 đưa ảnh vào src/assets/textures/ và import với ?inline và ghi tác giả, nguồn, giấy phép trong THIRD_PARTY_NOTICES.md. Texture giấy là tùy chọn; không dùng ảnh cháy sẵn thay dữ liệu mô phỏng. TV2 không tự quyết định mất giấy bằng công thức riêng trong shader. TV1 quyết định coverage; TV2 trình bày dữ liệu đó. Tinh chỉnh màu/nhiễu không đổi mask có thể làm độc lập.
 
 ## TV3 — Hệ hạt, khói, tàn cháy và gió
 
@@ -41,7 +41,7 @@ Tàn cháy dùng vừa phải, không biến cảnh giấy thành mưa tia lửa
 | 1 — Tích hợp | Tiếp nhận mask; lập SceneController; chọn điểm giấy; ghép hiệu ứng fixture | core/SceneController.js; scene/PaperMask.js; interaction/IgnitionController.js | Một bản chung có giấy, lửa, khói thử; click lỗ không châm; không ai có vòng lặp riêng |
 | 2 | Hàng đợi lệnh; UI gió/pause/reset/timeScale; thay fixture bằng simulation | ui/Controls.js; main.js; bộ điều phối | Chạy chu trình thật; reset khôi phục coverage/texture/mask/hạt; xử lý kết quả ignite bị từ chối |
 | 3 | Debug heat/fuel/coverage/front/phase, thống kê; cấu hình chất lượng, đo máy trình diễn | debug/DebugView.js; config/qualityPresets.js; docs/test-checklist.md | Có bản kiểm tra đầy đủ, xử lý đổi tab; ghi số đo thật, không chỉ mục tiêu FPS |
-| 4 | Test bộ nộp, ngoại tuyến và cách mở; tổng hợp báo cáo, video; tạo Release | README; docs/report/01-overview.md, 05-results.md; Release ZIP/PDF/video | Máy trình diễn chạy được theo hướng dẫn; có nguồn tài nguyên, lịch sử PR, phiên bản cuối |
+| 4 | Kiểm tra bản một tệp bằng file:// trên máy trình diễn; kiểm tra build, tài nguyên nhúng và GitHub Pages; tổng hợp báo cáo/video/Release | vite.config.js; scripts/verify-singlefile.mjs; .github/workflows/deploy-pages.yml; docs/build-and-deploy.md; dist/index.html đính kèm Release; chương 01/05 và ZIP/PDF/video | HTML chạy độc lập không cần Node/mạng; Pages deploy thật thành công trên kho nhóm; có nguồn tài nguyên, lịch sử PR và kết quả kiểm tra |
 
 ### Phạm vi nhiệm vụ tạo hình tờ giấy
 

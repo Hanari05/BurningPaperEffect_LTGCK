@@ -5,13 +5,15 @@
 ```text
 paperfire-starter/
 ├── .github/
-│   ├── workflows/build.yml                   [có] test/build
+│   ├── workflows/build.yml                   [có] test/build cho PR
+│   ├── workflows/deploy-pages.yml            [có] test/build/deploy khi main thay đổi
 │   └── pull_request_template.md              [có]
 ├── public/
-│   ├── textures/                             ảnh giấy/khói nếu cần, ghi nguồn
+│   ├── textures/                             dự phòng; publicDir tắt, không dùng cho runtime
 │   ├── models/                               mở rộng, bản nền tạo giấy bằng mã
 │   └── audio/                                mở rộng
 ├── src/
+│   ├── assets/                               [có thư mục] import ảnh/font/âm thanh để nhúng
 │   ├── main.js                               [có, TV4] preview tĩnh -> bootstrap thật
 │   ├── styles.css                            [có, TV4]
 │   ├── config/
@@ -59,12 +61,14 @@ paperfire-starter/
 │   ├── surface.test.js                       [có] UV, nguồn, diện tích/coverage
 │   ├── paper-mask.test.js                    [có] lỗ, tro, ngưỡng và phép chọn
 │   ├── clock.test.js                         [có] kế thừa fixed-step
+│   ├── singlefile.test.js                    [có] kiểm tra tham chiếu tài nguyên
 │   └── simulation.test.js                    [TV1] thuật toán thật
 ├── docs/
 │   ├── data-contract.md                      [có] v2.0.0
 │   ├── project-structure.md                  [có]
 │   ├── team-assignments.md                   [có]
 │   ├── team-workflow.md                      [có]
+│   ├── build-and-deploy.md                   [có] HTML độc lập và GitHub Pages
 │   ├── starter-checks.md                     [có] kết quả kiểm tra bộ khung
 │   ├── fixtures/paper-snapshot.v2.json        [có] đủ 7 phase
 │   ├── images/                               ảnh kết quả
@@ -74,6 +78,9 @@ paperfire-starter/
 │   ├── particle-budgets.md                   [TV3]
 │   └── test-checklist.md                     [TV4]
 ├── licenses/three-LICENSE.txt                 [có]
+├── scripts/verify-singlefile.mjs              [có] kiểm tra đầu ra
+├── vite.config.js                            [có] inline assets, base tương đối, CSP
+├── dist/index.html                           [sinh khi build] tệp chạy, không commit
 ├── .gitignore                                [có]
 ├── index.html                                [có]
 ├── package.json / package-lock.json           [có]
@@ -83,7 +90,7 @@ paperfire-starter/
 
 Simulation quyết định giấy mất; PaperMaterial chỉ vẽ; PaperMask dùng chung paperRules để picking khớp shader. Không để mỗi phần có một bản burn mask riêng. Texture/geometry nền được tạo bằng mã; GLSL import bằng hậu tố ?raw qua Vite.
 
-TV4 tiếp nhận và hoàn thiện hình giấy/UV trong tuần 1; TV2 phụ trách chất liệu, màu và vân giấy. Ảnh vân giấy có sẵn là tùy chọn do TV2 bổ sung kèm nguồn/giấy phép; hình học phẳng được tự dựng bằng mã. Chi tiết công việc, sản phẩm và nghiệm thu nằm trong team-assignments.md.
+TV4 tiếp nhận và hoàn thiện hình giấy/UV trong tuần 1; TV2 phụ trách chất liệu, màu và vân giấy. Ảnh vân giấy có sẵn đặt trong src/assets/textures và import để nhúng, do TV2 bổ sung kèm nguồn/giấy phép; hình học phẳng được tự dựng bằng mã. Chi tiết công việc, sản phẩm và nghiệm thu nằm trong team-assignments.md.
 
 Không tạo file JS rỗng chỉ để đủ cây. Khi mô-đun chưa có, preview dùng fixture; không import tệp không tồn tại. Fixture phải được bỏ khỏi đường chạy chính khi nối mô hình thật.
 
