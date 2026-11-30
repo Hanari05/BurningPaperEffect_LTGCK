@@ -1,4 +1,4 @@
-# Kiểm tra bộ khung PaperFire
+# Kiểm tra bộ khung
 
 Phạm vi: bộ khung dữ liệu và preview tĩnh; không phải nghiệm thu thuật toán cháy hoặc hiệu ứng cuối kỳ.
 

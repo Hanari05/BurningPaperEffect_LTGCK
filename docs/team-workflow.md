@@ -1,4 +1,4 @@
-# Quy trình nhóm — PaperFire
+# Quy trình nhóm
 
 ## Bắt đầu
 
@@ -37,9 +37,3 @@ Không tự nâng thư viện hoặc đổi đơn vị/surface giữa nhánh hi�
 - Một thành viên khác kiểm tra trước khi ghép.
 
 Mỗi issue ghi người làm, phụ thuộc, file sửa, tiêu chí nghiệm thu và PR. Mỗi người ghi báo cáo phần mình trong lúc làm; TV4 tổng hợp, không viết thay cả nhóm.
-
-## Mốc và bộ nộp
-
-Tuần 1 chạy chung fixture; tuần 2 có chu trình giấy cháy thật; tuần 3 đủ chức năng và dừng thêm tính năng lớn; tuần 4 kiểm thử, báo cáo, đóng gói và tập bảo vệ. Chi tiết ở team-assignments.md.
-
-Thống nhất sớm với giảng viên cách mở bộ nộp. Build mặc định dùng máy chủ cục bộ, không mặc định double-click HTML. Commit mã và tài liệu gốc; đính kèm ZIP/PDF/video vào Release; kiểm tra máy trình diễn khi không có mạng sau khi đã cài/đóng gói tài nguyên.

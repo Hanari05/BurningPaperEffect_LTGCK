@@ -1,4 +1,4 @@
-# Cấu trúc PaperFire
+# Cấu trúc
 
 `[có]` là tệp hiện có; `[TVx]` là tệp dự kiến người đó tạo, chưa có triển khai. Thư mục rỗng có .gitkeep. Chi tiết phân công: team-assignments.md.
 

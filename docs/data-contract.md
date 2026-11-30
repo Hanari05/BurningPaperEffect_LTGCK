@@ -1,4 +1,4 @@
-# Hợp đồng dữ liệu PaperFire
+# Hợp đồng dữ liệu
 
 **Phiên bản: 2.0.0. Đối tượng: một tờ giấy phẳng, cố định.** Hợp đồng này thay thế v1.0.0 của bộ khung vật liệu trước. Lửa, khói, than hồng, vòng đời hạt và phối hợp hiệu ứng vẫn là yêu cầu Level 3.
 
