@@ -1,6 +1,6 @@
 # Cấu trúc
 
-`[có]` là tệp hiện có; `[TVx]` là tệp dự kiến người đó tạo, chưa có triển khai. Thư mục rỗng có .gitkeep. Chi tiết phân công: team-assignments.md.
+`[có]` đánh dấu tệp hiện có. `[TVx]` ghi người phụ trách theo [phân công](team-assignments.md). Cây dưới đây phản ánh bản tích hợp TV4 có bàn giao TV3.
 
 ```text
 paperfire-starter/
@@ -14,13 +14,13 @@ paperfire-starter/
 │   └── audio/                                mở rộng
 ├── src/
 │   ├── assets/                               [có thư mục] import ảnh/font/âm thanh để nhúng
-│   ├── main.js                               [có, TV4] preview tĩnh -> bootstrap thật
+│   ├── main.js                               [có, TV4] khởi tạo và ghép mô-đun
 │   ├── styles.css                            [có, TV4]
 │   ├── config/
 │   │   ├── defaults.js                       [có] contract 2.0.0, giấy, thời gian, gió
 │   │   ├── combustionParameters.js           [TV1]
 │   │   ├── effectParameters.js               [TV2/TV3; có thể tách theo effect]
-│   │   └── qualityPresets.js                 [TV4]
+│   │   └── qualityPresets.js                 [có, TV4]
 │   ├── shared/
 │   │   ├── contracts.js                      [có] DTO và enum phase
 │   │   ├── assertSnapshot.js                 [có] bao gồm coverage/front/gone
@@ -28,7 +28,8 @@ paperfire-starter/
 │   │   └── random.js                         [TV3, TV1 duyệt] PRNG theo seed
 │   ├── core/
 │   │   ├── SimulationClock.js                [có, TV1]
-│   │   └── SceneController.js                [TV4] vòng lặp duy nhất
+│   │   ├── FixturePreview.js                  [có, TV4] dữ liệu mẫu và giấy nguyên
+│   │   └── SceneController.js                [có, TV4] vòng lặp duy nhất
 │   ├── simulation/
 │   │   ├── BurnGrid.js                       [TV1]
 │   │   ├── BurnCell.js                       [TV1, tùy chọn nội bộ]
@@ -37,31 +38,32 @@ paperfire-starter/
 │   │   ├── PaperSurface.js                   [có, TV4] tọa độ và nguồn phát
 │   │   ├── PaperMesh.js                      [có, TV4] tự dựng hình giấy, kích thước và UV
 │   │   ├── PaperMask.js                      [có, TV4] chọn vùng còn giấy
-│   │   └── createScene.js                    [TV4]
-│   ├── environment/WindField.js              [TV3]
+│   │   └── createScene.js                    [có, TV4]
+│   ├── environment/WindField.js              [có, TV3]
 │   ├── particles/
-│   │   ├── ParticlePool.js                   [TV3]
-│   │   └── ParticleSystem.js                 [TV3, dùng chung với TV2]
+│   │   ├── ParticlePool.js                   [có, TV3] dùng chung với TV2
+│   │   └── ParticleEmitter.js                [có, TV3]
 │   ├── effects/
 │   │   ├── PaperMaterial.js                  [có nền, TV2 phát triển tiếp]
 │   │   ├── FireEffect.js                     [TV2]
 │   │   ├── FireLight.js                      [TV2]
-│   │   ├── SmokeEffect.js                    [TV3]
-│   │   └── EmberEffect.js                    [TV3]
+│   │   ├── SmokeEffect.js                    [có, TV3]
+│   │   └── EmberEffect.js                    [có, TV3]
 │   ├── shaders/
 │   │   ├── paper.vert.glsl / paper.frag.glsl  [có nền, TV2]
 │   │   ├── fire.vert.glsl / fire.frag.glsl    [TV2]
 │   │   ├── smoke.vert.glsl / smoke.frag.glsl  [TV3]
 │   │   └── ember.vert.glsl / ember.frag.glsl  [TV3]
-│   ├── interaction/IgnitionController.js     [TV4]
-│   ├── ui/Controls.js                        [TV4]
-│   └── debug/DebugView.js                    [TV4]
+│   ├── interaction/IgnitionController.js     [có, TV4]
+│   ├── ui/Controls.js                        [có, TV4]
+│   └── debug/                                [có, TV4] DebugView và FixtureFlame
 ├── tests/
 │   ├── contracts.test.js                     [có] schema, gone, vật liệu
 │   ├── surface.test.js                       [có] UV, nguồn, diện tích/coverage
 │   ├── paper-mask.test.js                    [có] lỗ, tro, ngưỡng và phép chọn
 │   ├── clock.test.js                         [có] kế thừa fixed-step
 │   ├── singlefile.test.js                    [có] kiểm tra tham chiếu tài nguyên
+│   ├── scene-controller.test.js              [có] hàng đợi, reset, picking và thời gian
 │   └── simulation.test.js                    [TV1] thuật toán thật
 ├── docs/
 │   ├── data-contract.md                      [có] v2.0.0
@@ -76,7 +78,7 @@ paperfire-starter/
 │   ├── combustion-model.md                   [TV1]
 │   ├── parameters.md                         [TV1 tổng hợp]
 │   ├── particle-budgets.md                   [TV3]
-│   └── test-checklist.md                     [TV4]
+│   └── test-checklist.md                     [có, TV4]
 ├── licenses/three-LICENSE.txt                 [có]
 ├── scripts/verify-singlefile.mjs              [có] kiểm tra đầu ra
 ├── vite.config.js                            [có] inline assets, base tương đối, CSP

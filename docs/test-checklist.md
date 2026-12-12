@@ -1,0 +1,46 @@
+# Bảng kiểm tích hợp TV4
+
+Ngày 12/12/2026. Nhánh `feat/paper-controller`, bàn giao TV3 `65aeb69`. Snapshot cảnh mẫu dùng lưới `64 × 48` tái lấy mẫu từ fixture `12 × 8`. Ghi chép này dùng bản tích hợp cục bộ, cần lặp trên máy trình diễn với bản chung.
+
+## Tái hiện
+
+1. Chạy `npm test` và `npm run build`. Sao chép `dist/index.html` ra thư mục riêng và mở bằng Edge hoặc Chrome hỗ trợ WebGL2.
+2. Nhấn **Từ trên** và chọn **Giấy còn lại**. Nhấp vùng lỗ ở giữa, rồi chọn vùng tro xám và giấy sáng. Kết quả chọn hiển thị phía dưới cảnh.
+3. Mở **Thống kê**. Nạp mẫu, giữ tốc độ `1×` và đợi ít nhất 3 giây mô phỏng để khói ổn định. Thử các chế độ debug, gió, pause và đổi tab.
+4. Khi đang pause, nhấn **Đặt lại**. Kiểm tra giấy nguyên, `simTime = 0`, nguồn và hạt về 0. Chọn lại vị trí lỗ cũ. **Nạp mẫu** giúp kiểm thử lại cùng kịch bản.
+
+## Kết quả
+
+| Mã | Ca kiểm tra | Kết quả thực tế | Trạng thái |
+|---|---|---|---|
+| TV4-01 | Hình học, UV và raycast | Hai tam giác, bốn góc đúng kích thước/cao độ, normal +Y và raycast hai phía chọn cùng tâm ô | Đạt qua test |
+| TV4-02 | Lỗ, tro và giấy | Lỗ thấy nền lưới và bị chặn. Tro trơ bị từ chối. Ô `unburned` hiển thị thông báo chờ mô hình. [Ảnh picking](images/paper/03-mask-picking.png) | Đạt trên Edge |
+| TV4-03 | Nguồn hiệu ứng | Lửa thử ở biên, có khói/tàn, gồm nguồn khói không lửa. Ở preset cân bằng ghi nhận 96 dấu lửa, 620 hạt khói, 4 hạt tàn tại một thời điểm. [Ảnh cảnh mẫu](images/paper/02-fixture-effects.png) | Đạt trên Edge và qua test |
+| TV4-04 | Pause, gió, tốc độ | Khi pause, `simTime` và số hạt giữ nguyên sau khi đổi gió. Cùng thời lượng chờ 1,7 giây, `0,5×` tiến khoảng `0,80 s`, `2×` tiến khoảng `3,13 s` theo mẫu UI. Bốn hướng gió được kiểm bằng test TV3 | Đạt trên Edge và qua test |
+| TV4-05 | Reset và tài nguyên | Sau reset lúc pause, giờ mô phỏng bằng 0, nguồn/hạt bằng 0, lại chọn được ô giấy. Sau 10 lượt đặt lại rồi nạp mẫu, khi đã làm nóng, trước/sau đều là `6` lượt vẽ, `6` hình học, `3` texture, `7` chương trình. [Ảnh giấy nguyên](images/paper/01-intact-paper.png) | Đạt trên Edge |
+| TV4-06 | Đổi tab | `document.hidden` xác nhận tab ẩn. Sau 1,8 giây ẩn, `simTime` giữ nguyên. Khi quay lại, đồng hồ tiếp tục mà không bù 1,8 giây đã ẩn | Đạt trên Edge |
+| TV4-07 | Lệnh châm chờ xử lý | Test model kiểm thử nhận lệnh trước substep, chuyển tiếp lý do `hole`, bỏ lệnh châm trước reset và nhận lệnh đến sau reset | Đạt qua test |
+| TV4-08 | Build, HTML độc lập và đường dẫn con | `dist` có một `index.html` (624.535 byte). Mở bản sao bằng `file://` trên Edge, chặn HTTP(S), 0 yêu cầu HTTP(S). Cùng HTML chạy tại HTTP `/paperfire/`, không có lỗi JavaScript/WebGL trong phiên kiểm tra | Đạt trên Edge |
+| TV4-09 | Giao diện hẹp | Khung trình duyệt rộng 390 CSS px, nội dung không tràn ngang | Đạt trên Edge |
+| TV4-10 | Châm và cháy lan bằng mô hình thật | Kiểm tra sau khi ghép `CombustionModel` của TV1 và `FireEffect` của TV2 | Chờ tích hợp |
+| TV4-11 | GitHub Pages, báo cáo và Release | Workflow có sẵn. Chờ bản chung qua review, URL deploy thật, chương 02–04 và video chu trình cháy | Chờ bàn giao nhóm |
+
+`npm test` đạt **65/65**. `npm run build` và `npm run verify:singlefile` đều đạt. Các bộ đếm WebGL ở TV4-05 đo số đối tượng mà renderer ghi nhận trong phép thử, chưa đo dung lượng bộ nhớ GPU.
+
+## Đo chất lượng
+
+Môi trường đo cục bộ là Windows, Core i7-6700HQ, Intel HD Graphics 530 qua ANGLE D3D11, Edge 158.0.4370.61 ở chế độ headless, Node 24.19.0. Khung trình duyệt 1366 × 820 CSS px, DPR 1. Camera chéo, gió `0,05 m/s` theo +X, `1×`. Với mỗi preset đợi 1,3 giây sau khi đổi rồi đọc năm cửa sổ thống kê khoảng 0,5 giây. FPS tính từ timestamp RAF. CPU là thời gian điều phối, cập nhật và gửi lệnh render trên luồng chính; phép đo chưa đo thời gian GPU. DPR thiết bị bằng 1 nên cả ba preset dùng cùng kích thước buffer trong lần đo này.
+
+| Chất lượng | Giới hạn DPR | Lửa / khói / tàn tối đa | FPS trung vị | CPU trung vị | Số hạt khói cuối mẫu |
+|---|---:|---:|---:|---:|---:|
+| Thấp | 1 | 48 / 256 / 32 | 30,0 | 3,91 ms | 256, bỏ 489 lần sinh |
+| Cân bằng | 1,5 | 96 / 1.024 / 64 | 30,0 | 3,23 ms | 623, bỏ 0 lần sinh |
+| Cao | 2 | 160 / 1.536 / 128 | 30,0 | 3,38 ms | 630, bỏ 0 lần sinh |
+
+Cả ba preset được lấy mẫu ở 30 FPS trong phiên Edge headless này. Kết quả ghi nhận preset thấp chạm ngân sách khói. Kiểm tra lại FPS, DPR và chất lượng hình ảnh trên máy trình diễn sau khi ghép mô hình thật.
+
+## Ghép mô-đun thật
+
+- Giữ cùng snapshot v2.0.0 và cấu hình bề mặt. Tệp `src/simulation/CombustionModel.js` xuất `CombustionModel`. Khi tệp được ghép, Vite chọn model và ẩn nút **Nạp mẫu**. Kiểm tra châm thành công, châm vào lỗ mới và reset trong lúc đang pause.
+- Tệp `src/effects/FireEffect.js` xuất `FireEffect` theo API `step/sync/getStats/reset/dispose`. Sau khi ghép, kiểm tra lửa, material và `FireLight` của TV2 với cùng snapshot/nguồn, trước lượt render duy nhất.
+- Đổi preset giữ model, camera và gió nhưng tạo lại pool hiệu ứng theo capacity mới. Lặp phép thử preset và reset với mô-đun thật.

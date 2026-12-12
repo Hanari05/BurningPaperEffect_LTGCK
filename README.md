@@ -2,11 +2,11 @@
 
 Dự án JavaScript/Three.js cho nhóm 4 người. Đối tượng bắt buộc: **tờ giấy**. Phạm vi: lửa, khói, viền than hồng, tàn cháy, cháy lan và vật liệu bị mất tạo lỗ thủng.
 
-**Bản bộ khung: 0.3.0.**
+**Bản tích hợp TV4 · `feat/paper-controller`**
 
-**Bộ khung đã có:** hợp đồng dữ liệu v2.0.0, phân công, fixture bảy trạng thái, validator, đồng hồ bước cố định, mặt giấy đúng UV, PaperMask cho phép chọn, shader nền hiển thị giấy/than/viền nóng/lỗ thủng và các test nền tảng. Đã bổ sung build một tệp HTML, kiểm tra bản đóng gói và workflow GitHub Pages.
+`SceneController` điều phối camera, picking, gió, khói và tàn cháy của TV3 cùng lửa thử trên fixture v2.0.0. Có thể đổi góc nhìn, chỉnh gió, tạm dừng, đổi tốc độ, xem các trường dữ liệu và thống kê. **Đặt lại** khôi phục giấy nguyên 64×48. **Nạp mẫu** khôi phục cảnh có lỗ, tro và nguồn hiệu ứng đã định trước.
 
-**Nhóm cần phát triển tiếp:** thuật toán cháy theo thời gian, hệ hạt lửa/khói/tàn cháy, trường gió, SceneController, bảng điều khiển và hình ảnh hoàn chỉnh. Preview hiện tại là **cảnh tĩnh dùng dữ liệu mẫu**, không phải quá trình cháy đã hoàn thành.
+Khi ghép mô hình `CombustionModel` của TV1, đường chạy chính đọc snapshot thật và gửi lệnh châm vào model. Bản hiện tại chạy trên fixture nên thao tác châm chỉ kiểm thử picking. Lửa đang hiển thị là dấu nguồn thử, chờ `FireEffect` của TV2.
 
 ## Chạy dự án
 
@@ -17,7 +17,7 @@ npm ci
 npm run dev
 ```
 
-Mở địa chỉ Vite hiển thị. Chuyển các chế độ quan sát và nhấp vào giấy/lỗ thủng để kiểm tra. Phần viền đang phát sáng chỉ là giá trị mẫu trong fixture, chưa có hiệu ứng ngọn lửa.
+Mở địa chỉ Vite hiển thị. Dùng **Từ trên** và chế độ **Giấy còn lại** để nhấp thử lỗ hoặc ô tro, sau đó **Đặt lại** và chọn lại cùng vị trí. Xem hướng dẫn và kết quả trong [bảng kiểm tra TV4](docs/test-checklist.md).
 
 ```sh
 npm test
@@ -33,9 +33,9 @@ npm run preview
 npm run build:offline
 ```
 
-Lấy dist/index.html, sao chép ra một thư mục riêng rồi nhấp đúp bằng trình duyệt hỗ trợ WebGL2. Mã/Three.js/CSS/shader/dữ liệu đã nhúng. Kiểm tra tự động xác nhận một tệp; công cụ trình duyệt của phiên bàn giao chặn file:// nên nhóm cần xác minh thao tác nhấp đúp trên máy mình.
+Lấy `dist/index.html`, sao chép ra một thư mục riêng rồi nhấp đúp bằng trình duyệt hỗ trợ WebGL2. Bundle nhúng mã, Three.js, CSS, shader và dữ liệu. Xem [bảng kiểm tra TV4](docs/test-checklist.md) để đối chiếu phép thử `file://` và môi trường đo.
 
-Để deploy: đưa source vào gốc kho nhóm, chọn Settings → Pages → Source → GitHub Actions, rồi push/merge main. Workflow deploy-pages.yml tự test, build và xuất bản dist. Chưa có website GitHub Pages nào được tạo trong lần bàn giao này.
+Để deploy: trong kho nhóm, chọn **Settings → Pages → Source → GitHub Actions**. Workflow `deploy-pages.yml` chạy khi ghép `main` hoặc được gọi thủ công. Trạng thái của bản TV4 được ghi trong [chương 05](docs/report/05-results.md).
 
 ## Tài liệu cần đọc
 
@@ -57,8 +57,6 @@ Lấy dist/index.html, sao chép ra một thư mục riêng rồi nhấp đúp b
 
 Trọng tâm hình ảnh: cháy từ nơi châm, đường biên không đều, khói ở vùng âm ỉ, giấy bị mất để lộ nền. Cong giấy, mảnh giấy tách rời, tro rơi có va chạm và mô phỏng chất lưu là phần mở rộng, không thuộc mốc bắt buộc 4 tuần.
 
-## GitHub
+## Bàn giao
 
-Đưa nội dung thư mục này vào gốc kho nhóm. Bộ khung chỉ được tạo cục bộ, chưa được đẩy lên GitHub. Commit mã nguồn, docs, tài nguyên hợp lệ, package-lock.json và workflow; không commit node_modules hoặc dist. ZIP bản chạy, PDF báo cáo và video lớn đính kèm Release.
-
-Các mô-đun ghi “dự kiến” trong cấu trúc chưa được tạo. Không import mô-đun chưa có vào main. Thay fixture bằng snapshot thật khi TV1 có mô hình đúng API, không thay cấu trúc dữ liệu để ghép tạm.
+Xem [kiến trúc và ánh xạ UV](docs/report/01-overview.md), [kết quả tích hợp](docs/report/05-results.md) và [bàn giao TV3](docs/tv3-handoff.md). ZIP bản chạy, báo cáo tổng hợp PDF và video trình diễn cuối được lưu ở GitHub Release sau khi ghép và nghiệm thu bản chung.

@@ -1,6 +1,6 @@
 # Đóng gói một HTML và triển khai GitHub Pages
 
-Bản bộ khung 0.3.0 có cùng một đầu ra cho hai cách dùng: **dist/index.html**. Mã nguồn vẫn nhiều mô-đun để bốn người phát triển qua localhost. Cảnh hiện tại vẫn là fixture tĩnh, không phải mô phỏng cháy hoàn chỉnh.
+Bản tích hợp TV4 dùng chung một đầu ra **dist/index.html** để mở trực tiếp và triển khai. Cảnh mẫu sử dụng fixture cho dữ liệu bề mặt, đồng hồ chung cho khói, tàn và dấu nguồn lửa thử.
 
 ## 1. Cài và phát triển
 
@@ -55,10 +55,10 @@ dist/
 1. Build thành công.
 2. Sao chép **chỉ** dist/index.html sang một thư mục mới, không có src, node_modules hoặc assets đi kèm.
 3. Nhấp đúp bằng Chrome/Edge hiện đại. Thanh địa chỉ phải là file:///.../index.html, không phải localhost.
-4. Kiểm tra giấy, lỗ, chọn điểm, đổi chế độ và không có thông báo lỗi. Khi hiệu ứng thật đã có, kiểm tra thêm lửa/khói/gió/pause/reset.
+4. Kiểm tra giấy, lỗ, chọn điểm, đổi chế độ, khói/tàn, gió, pause và reset theo bảng kiểm.
 5. Kiểm tra không có phụ thuộc mạng; có thể tắt mạng rồi mở lại tệp.
 
-Công cụ trình duyệt tự động trong phiên bàn giao chặn giao thức file://, nên thao tác nhấp đúp trực tiếp chưa được xác minh bằng công cụ. Bản đã được kiểm tra cấu trúc một tệp và được thử qua HTTP ở thư mục con. Nhóm cần thực hiện bước file:// này trên trình duyệt máy trình diễn và ghi kết quả vào test-checklist.md.
+Kết quả thử `file://` và HTTP ở đường dẫn con của bản TV4 được ghi trong [bảng kiểm](test-checklist.md). Lặp lại các bước trên máy trình diễn với bản release cuối.
 
 ## 5. Triển khai lên GitHub Pages bằng Actions
 
@@ -73,7 +73,7 @@ Workflow đã có: `.github/workflows/deploy-pages.yml`.
 
 Workflow build chỉ có quyền đọc mã. Job deploy có pages:write và id-token:write theo cơ chế Pages; không cần tạo hay lưu personal access token. Không deploy từ pull request. Workflow test/build riêng chạy cho PR và khi gọi thủ công; push main do workflow deploy tự kiểm tra trước khi xuất bản.
 
-Đầu ra dùng base `./` và không có tài nguyên tách rời nên cùng HTML dùng được ở trang người dùng hoặc đường dẫn dự án như /paperfire/. Không cần điền tên repo vào mã. Chưa có kho GitHub được kết nối để thực hiện deployment thật trong lần bàn giao này; workflow cần được kiểm tra trên kho của nhóm sau khi bật Pages.
+Đầu ra dùng base `./` và tài nguyên nhúng nên HTML dùng được ở trang người dùng hoặc đường dẫn dự án như `/paperfire/`. Workflow cần được kiểm tra trên kho nhóm sau khi bật Pages và ghép bản chung vào `main`.
 
 Nguồn tham khảo: [Vite](https://vite.dev/guide/static-deploy.html#github-pages), [GitHub Pages custom workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages), [vite-plugin-singlefile](https://github.com/richardtallent/vite-plugin-singlefile).
 

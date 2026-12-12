@@ -1,69 +1,87 @@
-import * as THREE from 'three';
 import './styles.css';
-import snapshot from '../docs/fixtures/paper-snapshot.v2.json';
+import fixture from '../docs/fixtures/paper-snapshot.v2.json';
+import { DEFAULT_RUNTIME, DEFAULT_SURFACE, DEFAULT_WIND } from './config/defaults.js';
+import { FixturePreview } from './core/FixturePreview.js';
+import { SceneController } from './core/SceneController.js';
+import { DebugView } from './debug/DebugView.js';
+import { FixtureFlame } from './debug/FixtureFlame.js';
+import { EmberEffect } from './effects/EmberEffect.js';
+import { SmokeEffect } from './effects/SmokeEffect.js';
+import { WindField } from './environment/WindField.js';
+import { IgnitionController } from './interaction/IgnitionController.js';
+import { createScene } from './scene/createScene.js';
 import { assertSnapshot } from './shared/assertSnapshot.js';
-import { PaperSurface } from './scene/PaperSurface.js';
-import { PaperMask } from './scene/PaperMask.js';
-import { createPaperMesh } from './scene/PaperMesh.js';
-import { PaperMaterial } from './effects/PaperMaterial.js';
+import { Controls } from './ui/Controls.js';
 
-// Preview dữ liệu tĩnh. TV4 thay bằng SceneController khi các mô-đun sẵn sàng.
-try {
-  assertSnapshot(snapshot);
-  const surface = new PaperSurface(snapshot.surface);
-  const mask = new PaperMask(snapshot);
-  const canvas = document.querySelector('#scene');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#101317');
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.001, 5);
-  camera.position.set(0.20, 0.40, 0.31);
-  camera.lookAt(0, snapshot.surface.height, 0);
-  scene.add(new THREE.HemisphereLight(0xdbe6ff, 0x39291e, 2));
-  const paperMaterial = new PaperMaterial(snapshot);
-  const paper = createPaperMesh(snapshot.surface, paperMaterial.material);
-  scene.add(paper);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2, 2),
-    new THREE.MeshStandardMaterial({ color: '#171d23', roughness: 1 }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.001;
-  scene.add(ground);
-  const grid = new THREE.GridHelper(1, 20, '#3a4148', '#242c33');
-  scene.add(grid);
-  function draw() { renderer.render(scene, camera); }
-  function resize() {
-    const { width, height } = canvas.getBoundingClientRect();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-    renderer.setSize(width, height, false);
-    camera.aspect = width / Math.max(1, height);
-    camera.updateProjectionMatrix(); draw();
-  }
-  new ResizeObserver(resize).observe(canvas);
-  document.querySelector('#field').addEventListener('change', event => {
-    paperMaterial.setDebugMode(event.target.value); draw();
-  });
-  const raycaster = new THREE.Raycaster();
-  canvas.addEventListener('pointerdown', event => {
-    const rect = canvas.getBoundingClientRect();
-    raycaster.setFromCamera(new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1,
-      -((event.clientY - rect.top) / rect.height) * 2 + 1), camera);
-    // Raycast vẫn trúng hình học nền ở lỗ thủng; phải kiểm tra mask CPU.
-    const hit = raycaster.intersectObject(paper)[0];
-    const uv = hit && surface.worldToUV(hit.point);
-    let message = 'Hãy chọn bên trong tờ giấy.';
-    if (uv) {
-      const picked = mask.sample(uv.u, uv.v);
-      const detail = !picked.present ? 'Lỗ thủng: không thể châm lửa.'
-        : picked.ignitable ? 'Còn vật liệu có thể cháy; đây mới là phép chọn thử.'
-        : 'Còn tro/vật liệu trơ: không thể châm lửa.';
-      message = `Ô ${picked.cellId} · ${picked.phase} · u=${uv.u.toFixed(3)}, v=${uv.v.toFixed(3)}. ${detail}`;
-    }
-    document.querySelector('#selection').textContent = message;
-  });
-  resize();
-} catch (error) {
-  const message = document.querySelector('#error');
+// Khi nhánh của TV1/TV2 được ghép, Vite nhúng export đã chốt ngay khi build.
+const combustionPath = './simulation/CombustionModel.js';
+const firePath = './effects/FireEffect.js';
+const modelModules = import.meta.glob('./simulation/CombustionModel.js', { eager: true, import: 'CombustionModel' });
+const fireModules = import.meta.glob('./effects/FireEffect.js', { eager: true, import: 'FireEffect' });
+const CombustionModel = modelModules[combustionPath];
+const FireEffect = fireModules[firePath] ?? FixtureFlame;
+
+const root = document.querySelector('#app');
+const canvas = root.querySelector('#scene');
+const lifetime = new AbortController();
+const { signal } = lifetime;
+let view;
+let controller;
+
+function dispose() {
+  lifetime.abort();
+  controller?.dispose();
+  view?.dispose();
+  view = undefined;
+}
+
+function showError(error) {
+  dispose();
+  const message = root.querySelector('#error');
   message.hidden = false;
-  message.textContent = `Không mở được cảnh: ${error.message}. Hãy kiểm tra WebGL và fixture.`;
+  message.textContent = `Không mở được cảnh PaperFire. ${error.message}`;
   console.error(error);
+}
+
+try {
+  const options = { surface: DEFAULT_SURFACE, seed: DEFAULT_RUNTIME.seed };
+  const preview = CombustionModel ? undefined : new FixturePreview(fixture, options);
+  const model = preview ?? new CombustionModel(options);
+  const snapshot = assertSnapshot(model.getSnapshot());
+  view = createScene(canvas, snapshot);
+  const { scene, camera, paper } = view;
+  const wind = new WindField({ ...DEFAULT_WIND, seed: snapshot.seed });
+  const enqueue = command => controller.enqueue(command);
+  const controls = new Controls(root, { enqueue, preview, signal });
+  controller = new SceneController({
+    model, preview, view, wind, debug: new DebugView(root), onError: showError,
+    onIgnition: result => controls.showResult(result),
+    createEffects: (preset, seed) => ({
+      fire: new FireEffect({ scene, seed, capacity: preset.fire }),
+      smoke: new SmokeEffect({ scene, seed, capacity: preset.smoke, parameters: {
+        maxRatePerM2: 80000, opacity: 0.08, initialSize: 0.03, growthRate: 0.02,
+        lifetimeMin: 1.8, lifetimeMax: 2.8,
+      } }),
+      embers: new EmberEffect({ scene, seed, capacity: preset.embers, parameters: { maxRatePerM2: 20000 } }),
+    }),
+  });
+  new IgnitionController({ canvas, camera, paper, mask: controller.mask, enqueue, signal,
+    onSelection: selection => controls.showSelection(selection) });
+  document.addEventListener('visibilitychange', () => controller.setVisible(!document.hidden), { signal });
+  window.addEventListener('pagehide', event => {
+    if (event.persisted) controller.setVisible(false);
+    else dispose();
+  }, { signal });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) controller.setVisible(!document.hidden);
+  }, { signal });
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
+    controller.setVisible(false);
+  }, { signal });
+  canvas.addEventListener('webglcontextrestored', () => controller.setVisible(!document.hidden), { signal });
+  controller.setVisible(!document.hidden);
+  if (import.meta.hot) import.meta.hot.dispose(dispose);
+} catch (error) {
+  showError(error);
 }
