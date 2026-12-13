@@ -34,6 +34,62 @@ float paperNoise(vec2 p) {
   );
 }
 
+// Smooth material state without changing the hole mask.
+vec4 sampleSmoothState(vec2 uv, vec4 fallbackState) {
+  vec2 p = clamp(uv, 0.0, 1.0) * gridSize - 0.5;
+
+  vec2 base = floor(p);
+  vec2 f = fract(p);
+
+  f = f * f * (3.0 - 2.0 * f);
+
+  vec4 result = vec4(0.0);
+  float totalWeight = 0.0;
+
+  for (int y = 0; y < 2; y++) {
+    for (int x = 0; x < 2; x++) {
+
+      vec2 offset = vec2(float(x), float(y));
+
+      vec2 sampleCell = clamp(
+        base + offset,
+        vec2(0.0),
+        gridSize - 1.0
+      );
+
+      vec2 sampleUv =
+        (sampleCell + 0.5) / gridSize;
+
+      vec4 neighborMask =
+        texture2D(maskMap, sampleUv);
+
+      // Ignore cells that have lost their material.
+      if (
+        neighborMask.r * 255.0
+        >= coverageCutoffByte + 0.5
+      ) {
+        float wx = x == 0 ? 1.0 - f.x : f.x;
+        float wy = y == 0 ? 1.0 - f.y : f.y;
+
+        float weight = wx * wy;
+
+        result += texture2D(
+          stateMap,
+          sampleUv
+        ) * weight;
+
+        totalWeight += weight;
+      }
+    }
+  }
+
+  if (totalWeight > 0.0001) {
+    return result / totalWeight;
+  }
+
+  return fallbackState;
+}
+
 void main() {
   // Preserve the shared CPU/GPU cell lookup rule.
   vec2 cell = min(
@@ -75,23 +131,92 @@ void main() {
   color += (fineGrain - 0.5) * 0.065;
   color += (fiber - 0.5) * 0.045;
 
-  // Existing char appearance.
-  color = mix(
-    color,
-    vec3(0.055, 0.027, 0.016),
-    clamp(state.g * 2.2, 0.0, 1.0)
+  // Smooth visual material transitions only.
+vec4 visualState = sampleSmoothState(vUv, state);
+
+float heat = visualState.r;
+float charAmount = visualState.g;
+float ashAmount = visualState.b;
+float fuel = visualState.a;
+
+  float front = mask.g;
+  float glow = mask.b;
+
+  // 1. Scorched paper.
+  float scorch = smoothstep(0.05, 0.40, heat);
+
+  vec3 scorchColor = mix(
+    vec3(0.58, 0.32, 0.12),
+    vec3(0.28, 0.12, 0.035),
+    scorch
   );
 
-  // Existing ash appearance.
   color = mix(
     color,
-    vec3(0.24, 0.23, 0.21),
-    state.b
+    scorchColor,
+    scorch * (0.65 + 0.35 * (1.0 - fuel))
   );
 
-  // Existing ember glow.
-  color += vec3(1.0, 0.12, 0.008)
-    * mask.b * 0.9;
+  // 2. Charred material.
+  float charFactor = smoothstep(
+  0.015, 0.25, charAmount
+);
+
+vec3 charColor = vec3(0.022, 0.014, 0.009);
+
+charColor *= 0.85 + fineGrain * 0.30;
+
+  color = mix(
+    color,
+    charColor,
+    charFactor
+  );
+
+  // 3. Ash material.
+  float ashFactor = smoothstep(
+    0.0, 0.25, ashAmount
+  ) * (1.0 - fuel);
+
+  float ashGrain =
+  largeGrain * 0.65 +
+  fineGrain * 0.35;
+
+vec3 ashColor = mix(
+  vec3(0.17, 0.16, 0.15),
+  vec3(0.30, 0.29, 0.27),
+  ashGrain
+);
+
+  color = mix(
+    color,
+    ashColor,
+    ashFactor
+  );
+
+  // 4. Hot edge and glowing material.
+
+// Concentrate brightness around the active burn front.
+float frontFactor = smoothstep(
+  0.15, 0.75, front
+);
+
+float edgeGlow = glow * frontFactor;
+
+// Residual glow from hot char and cooling material.
+float residualGlow = glow * 0.12;
+
+vec3 emberColor = vec3(
+  0.55, 0.025, 0.002
+);
+
+vec3 hotEdgeColor = mix(
+  vec3(0.85, 0.045, 0.003),
+  vec3(1.0, 0.32, 0.015),
+  frontFactor
+);
+
+color += emberColor * residualGlow;
+color += hotEdgeColor * edgeGlow * 0.85;
 
   // Preserve all existing debug modes.
   float value = 0.0;

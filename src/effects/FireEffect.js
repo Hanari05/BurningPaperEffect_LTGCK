@@ -29,73 +29,42 @@ export class FireEffect {
         parameters = {},
     }) {
         if (!scene?.isScene) {
-    throw new TypeError(
-        'FireEffect can THREE.Scene'
-    );
-}
+            throw new TypeError(
+                'FireEffect can THREE.Scene'
+            );
+        }
 
-if (
-    !Number.isInteger(seed) ||
-    seed < 0 ||
-    seed > 0xffffffff
-) {
-    throw new RangeError(
-        'seed must be uint32'
-    );
-}
+        if (
+            !Number.isInteger(seed) ||
+            seed < 0 ||
+            seed > 0xffffffff
+        ) {
+            throw new RangeError(
+                'seed must be uint32'
+            );
+        }
 
-if (!scene?.isScene) {
-    throw new TypeError(
-        'FireEffect can THREE.Scene'
-    );
-}
+        this.scene = scene;
 
-if (
-    !Number.isInteger(seed) ||
-    seed < 0 ||
-    seed > 0xffffffff
-) {
-    throw new RangeError(
-        'seed must be uint32'
-    );
-}
+        const settings = {
+            ...DEFAULT_PARAMETERS,
+            ...parameters,
+        };
 
-this.scene = scene;
+        if (
+            !Object.values(settings).every(
+                value => Number.isFinite(value) && value >= 0
+            ) ||
+            settings.lifetimeMin <= 0 ||
+            settings.lifetimeMax < settings.lifetimeMin ||
+            settings.initialSize <= 0
+        ) {
+            throw new RangeError(
+                'Tham so lua khong hop le'
+            );
+        }
 
-const settings = {
-    ...DEFAULT_PARAMETERS,
-    ...parameters,
-};
-
-if (
-    !Object.values(settings).every(
-        value => Number.isFinite(value) && value >= 0
-    ) ||
-    settings.lifetimeMin <= 0 ||
-    settings.lifetimeMax < settings.lifetimeMin ||
-    settings.initialSize <= 0
-) {
-    throw new RangeError(
-        'Tham so lua khong hop le'
-    );
-}
-
-this.parameters = Object.freeze(settings);
-
-if (
-    !Object.values(settings).every(
-        value => Number.isFinite(value) && value >= 0
-    ) ||
-    settings.lifetimeMin <= 0 ||
-    settings.lifetimeMax < settings.lifetimeMin ||
-    settings.initialSize <= 0
-) {
-    throw new RangeError(
-        'Tham so lua khong hop le'
-    );
-}
-
-this.parameters = Object.freeze(settings);
+        this.parameters = Object.freeze(settings);
 
         this.pool = new ParticlePool(capacity);
 
