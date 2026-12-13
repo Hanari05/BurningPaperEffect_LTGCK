@@ -29,6 +29,12 @@ function setup({ real = false } = {}) {
   };
   const controller = new SceneController({
     model, preview: real ? undefined : preview, view,
+    fireLight: {
+      light: { intensity: 0 },
+      sync: (snapshot, sources) => events.push(['light sync', snapshot.revision, sources.length]),
+      reset: () => events.push('light reset'),
+      dispose: () => events.push('light dispose'),
+    },
     wind: { setSettings: payload => events.push(['wind settings', payload]), reset: () => events.push('wind reset') },
     debug: { resetMeasurements() {}, sync() {} }, onIgnition: result => events.push(['result', result.reason]),
     createEffects: preset => ({ smoke: {
@@ -86,7 +92,8 @@ test('lệnh áp dụng theo thứ tự trước substep và chuyển tiếp k�
   controller.frame(dt);
   assert.deepEqual(events, [
     ['model ignite', 0.1], ['result', 'hole'], ['wind settings', { speed: 0.2 }],
-    'model step', ['effect', dt, dt, dt], ['paper', 1], 'effect sync', 'render',
+    'model step', ['effect', dt, dt, dt], ['paper', 1], 'effect sync',
+    ['light sync', 1, controller.sources.length], 'render',
   ]);
 });
 
@@ -100,8 +107,8 @@ test('reset bỏ ignite trước nó, giữ lựa chọn UI và nhận ignite sa
   send('ignite', { u: 0.5 });
   controller.frame(0.1);
   assert.deepEqual(events, [
-    ['effect dispose', 1024], ['dpr', 1], 'model reset', 'effect reset', 'wind reset', ['paper', 0],
-    ['result', 'reset'], ['model ignite', 0.5], ['result', 'accepted'], 'effect sync', 'render',
+    ['effect dispose', 1024], ['dpr', 1], 'model reset', 'effect reset', 'light reset', 'wind reset', ['paper', 0],
+    ['result', 'reset'], ['model ignite', 0.5], ['result', 'accepted'], 'effect sync', ['light sync', 0, 0], 'render',
   ]);
   assert.equal(controller.settings.timeScale, 2);
   assert.equal(controller.quality, 'low');
@@ -127,4 +134,5 @@ test('đổi tab và dispose xóa backlog, giữ pause và thu hồi effect mộ
   controller.dispose();
   assert.equal(events.filter(event => event[0] === 'effect dispose').length, 1);
   assert.equal(events.filter(event => event === 'model dispose').length, 1);
+  assert.equal(events.filter(event => event === 'light dispose').length, 1);
 });

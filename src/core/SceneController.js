@@ -9,8 +9,8 @@ const restartsRun = ({ type }) => type === 'reset' || type === 'load-fixture';
 
 /** Sở hữu một đồng hồ và một vòng RAF cho cả cảnh. Mô hình/hiệu ứng được truyền qua API chung. */
 export class SceneController {
-  constructor({ model, preview, view, wind, createEffects, debug, onIgnition, onError }) {
-    Object.assign(this, { model, preview, view, wind, createEffects, debug, onIgnition, onError });
+  constructor({ model, preview, view, wind, fireLight, createEffects, debug, onIgnition, onError }) {
+    Object.assign(this, { model, preview, view, wind, fireLight, createEffects, debug, onIgnition, onError });
     this.clock = new SimulationClock();
     this.settings = { paused: DEFAULT_RUNTIME.paused, timeScale: DEFAULT_RUNTIME.timeScale };
     this.commands = [];
@@ -56,6 +56,7 @@ export class SceneController {
     this.snapshot = this.readSnapshot(0, true);
     this.sources = this.surface.createSources(this.snapshot);
     for (const effect of Object.values(this.effects)) effect.reset({ seed: this.snapshot.seed });
+    this.fireLight.reset();
     this.wind.reset({ seed: this.snapshot.seed });
     this.syncPaper();
     this.debug.resetMeasurements();
@@ -85,6 +86,7 @@ export class SceneController {
           if (this.settings.paused !== payload.paused) {
             this.settings.paused = payload.paused;
             this.clock.clearBacklog();
+            this.debug.resetMeasurements();
             rebaseTime = true;
           }
           break;
@@ -111,11 +113,13 @@ export class SceneController {
     });
     if (tick.steps > 0 && !this.preview) this.syncPaper();
     for (const effect of effects) effect.sync(tick.alpha);
+    this.fireLight.sync(this.snapshot, this.sources);
     this.view.render();
     this.debug.sync({
       wallDt: rebaseTime ? 0 : wallDt, cpuMs: performance.now() - frameStart, tick,
       snapshot: this.snapshot, mode: this.preview?.mode ?? 'simulation',
-      sourceCount: this.sources.length, effects: this.effects, rendererInfo: this.view.renderer.info,
+      sourceCount: this.sources.length, lightIntensity: this.fireLight.light.intensity,
+      effects: this.effects, rendererInfo: this.view.renderer.info,
     });
   }
 
@@ -146,6 +150,7 @@ export class SceneController {
     this.setVisible(false);
     this.disposed = true;
     for (const effect of Object.values(this.effects)) effect.dispose();
+    this.fireLight.dispose();
     this.model.dispose?.();
     this.commands.length = 0;
   }

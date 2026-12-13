@@ -3,15 +3,12 @@ const selectionMessages = {
   hole: 'Đây là lỗ thủng. Không thể châm lửa.',
   'no-fuel': 'Vật liệu tại ô này đã trơ. Không thể châm lửa.',
   queued: 'Đã xếp lệnh châm lửa.',
-  accepted: 'Đã đăng ký nguồn nhiệt. Thời gian nung tính theo bước mô phỏng.',
-  preview: 'Đang dùng dữ liệu mẫu. Châm lửa sẽ khả dụng khi ghép mô hình cháy.',
-  reset: 'Đã đặt lại lượt chạy. Giấy nguyên có coverage = 1.',
-  'load-fixture': 'Đã nạp cảnh mẫu có lỗ, tro, lửa thử và khói.',
+  accepted: 'Đã đặt nguồn nhiệt tại điểm chọn.',
+  reset: 'Giấy đã được khôi phục. Nhấp vào giấy để châm lửa.',
 };
 
 export class Controls {
-  constructor(root, { enqueue, preview, signal }) {
-    this.selection = root.querySelector('#selection');
+  constructor(root, { enqueue, signal }) {
     this.feedback = root.querySelector('#feedback');
     const send = (type, payload) => enqueue({ type, payload });
     const listen = (selector, type, handler) => root.querySelector(selector)
@@ -25,9 +22,6 @@ export class Controls {
       send('set-paused', { paused });
     }, { signal });
     listen('#reset', 'click', () => send('reset'));
-    const fixture = root.querySelector('#fixture');
-    fixture.hidden = !preview;
-    listen('#fixture', 'click', () => send('load-fixture'));
     listen('#time-scale', 'change', event => send('set-time-scale', { timeScale: Number(event.target.value) }));
     listen('#field', 'change', event => send('set-debug-mode', { mode: event.target.value }));
     listen('#quality', 'change', event => send('set-quality', { quality: event.target.value }));
@@ -51,15 +45,7 @@ export class Controls {
     for (const slider of [speed, angle, gust]) slider.addEventListener('input', updateWind, { signal });
   }
 
-  showSelection({ cell, u, v, reason }) {
-    this.selection.textContent = cell
-      ? `Ô ${cell.cellId} · ${cell.phase} · UV (${u.toFixed(3)}, ${v.toFixed(3)}) · coverage ${cell.coverage.toFixed(2)}`
-      : 'Chưa chọn ô.';
-    this.showResult({ reason });
-  }
-
   showResult({ reason }) {
-    if (reason === 'reset' || reason === 'load-fixture') this.selection.textContent = 'Chưa chọn ô.';
     this.feedback.textContent = selectionMessages[reason];
   }
 }

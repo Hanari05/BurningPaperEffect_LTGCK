@@ -1,6 +1,6 @@
 import { Raycaster, Vector2 } from 'three';
+import { DEFAULT_IGNITION } from '../config/combustionParameters.js';
 
-const ignitionDefaults = Object.freeze({ radius: 0.012, power: 1, duration: 0.75 });
 const clickTolerance = 5;
 
 export class IgnitionController {
@@ -47,6 +47,6 @@ export class IgnitionController {
     const cell = this.mask.sample(u, v);
     const reason = !cell.present ? 'hole' : cell.ignitable ? 'queued' : 'no-fuel';
     this.onSelection({ reason, cell, u, v });
-    if (cell.ignitable) this.enqueue({ type: 'ignite', payload: { u, v, ...ignitionDefaults } });
+    if (cell.ignitable) this.enqueue({ type: 'ignite', payload: { u, v, ...DEFAULT_IGNITION } });
   }
 }

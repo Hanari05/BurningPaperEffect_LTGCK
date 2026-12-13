@@ -1,6 +1,6 @@
 # Đóng gói một HTML và triển khai GitHub Pages
 
-Bản tích hợp TV4 dùng chung một đầu ra **dist/index.html** để mở trực tiếp và triển khai. Cảnh mẫu sử dụng fixture cho dữ liệu bề mặt, đồng hồ chung cho khói, tàn và dấu nguồn lửa thử.
+Bản tích hợp TV4 dùng chung một đầu ra **dist/index.html** để mở trực tiếp và triển khai. Cảnh dùng mô hình cháy, lửa, ánh sáng, khói và tàn thật. Chọn **Châm giữa giấy** để kiểm tra sau khi mở.
 
 ## 1. Cài và phát triển
 
@@ -43,7 +43,7 @@ dist/
 - Đặt ảnh/font/âm thanh cần chạy trong src/assets/, rồi import qua mã nguồn để Vite nhúng vào bundle.
 - Ví dụ texture: `import paperUrl from '../assets/textures/paper.png?inline'`; truyền paperUrl cho TextureLoader. Texture chưa có trong bộ khung, đây là ví dụ khi bổ sung.
 - Shader tiếp tục import bằng `?raw`, ví dụ `import shader from '../shaders/paper.frag.glsl?raw'`.
-- Dữ liệu JSON import tĩnh như fixture hiện tại; không fetch một tệp JSON cạnh HTML lúc chạy.
+- Nếu cần thêm dữ liệu JSON, dùng import tĩnh để nhúng vào bản build.
 - Không tải Three.js/font/ảnh từ CDN, không giữ đường dẫn tuyệt đối `/assets/...`, đường dẫn ổ C hoặc địa chỉ localhost trong logic chạy.
 - Không dùng public/ cho tài nguyên bắt buộc: cấu hình `publicDir: false` ngăn sao chép ngầm tệp ngoài HTML. Các thư mục public trống cũ chỉ còn là phần dự phòng, không nằm trong bản build.
 - Tránh import động, worker hoặc yêu cầu backend nếu chưa có phương án đóng gói và kiểm tra riêng. Với phạm vi dự án hiện tại chúng không cần thiết.

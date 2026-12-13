@@ -15,9 +15,9 @@
         <section class="panel-section" aria-labelledby="playback-heading">
           <h2 id="playback-heading">Lượt chạy</h2>
           <div class="button-row">
-            <button id="pause" type="button" class="primary" aria-pressed="false">Tạm dừng</button>
+            <button id="ignite-center" type="button" class="primary">Châm giữa giấy</button>
+            <button id="pause" type="button" aria-pressed="false">Tạm dừng</button>
             <button id="reset" type="button">Đặt lại</button>
-            <button id="fixture" type="button">Nạp mẫu</button>
           </div>
           <div class="field-row">
             <label for="time-scale">Tốc độ</label>
@@ -70,6 +70,7 @@
             <dt>CPU mỗi khung</dt><dd data-stat="cpu">—</dd>
             <dt>Số bước</dt><dd data-stat="revision">—</dd>
             <dt>Nguồn hiệu ứng</dt><dd data-stat="sources">—</dd>
+            <dt>Cường độ đèn</dt><dd data-stat="light">—</dd>
             <dt>Thời gian bị bỏ</dt><dd data-stat="dropped">—</dd>
             <dt>Hiệu ứng (bỏ khi đầy)</dt><dd class="stat-wide" data-stat="particles">—</dd>
             <dt>Tài nguyên WebGL</dt><dd class="stat-wide" data-stat="gpu">—</dd>
@@ -86,9 +87,9 @@
           </div>
         </header>
         <footer class="viewport-footer">
-          <div class="selection-card" role="status">
+          <div class="selection-card">
             <strong id="selection">Chưa chọn ô.</strong>
-            <p id="feedback">Nhấp vào giấy hoặc lỗ để kiểm tra vật liệu.</p>
+            <p id="feedback" role="status">Nhấp vào giấy để châm lửa, hoặc chọn Châm giữa giấy.</p>
           </div>
           <p class="viewport-help">Kéo để xoay · Cuộn để thu phóng</p>
         </footer>
