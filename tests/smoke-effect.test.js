@@ -1,0 +1,243 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { SmokeEffect } from '../src/effects/SmokeEffect.js';
+import { PaperSurface } from '../src/scene/PaperSurface.js';
+import { WindField } from '../src/environment/WindField.js';
+
+function setup({ capacity = 16, parameters = {}, seed = 42, cols = 4, rows = 2 } = {}) {
+  const scene = new THREE.Scene();
+  const surface = { id: 'paper-sheet', length: 0.4, width: 0.2, height: 0.035, cols, rows };
+  const cells = Array.from({ length: cols * rows }, (_, id) => ({ id,
+    u: (id % cols + 0.5) / cols, v: (Math.floor(id / cols) + 0.5) / rows,
+    coverage: 1, smokeIntensity: id === 0 ? 1 : 0,
+    fireIntensity: 0, frontIntensity: 0, glowIntensity: 0, emberIntensity: 0 }));
+  const snapshot = { surface, cells, simTime: 0 };
+  const mapping = new PaperSurface(surface);
+  const wind = new WindField({ speed: 0 });
+  const effect = new SmokeEffect({ scene, capacity, seed, parameters: {
+    maxRatePerM2: 1000, lifetimeMin: 10, lifetimeMax: 10, ...parameters } });
+  function step(dt, sources = mapping.createSources(snapshot), field = wind) {
+    snapshot.simTime += dt;
+    effect.step(dt, { simTime: snapshot.simTime, snapshot, sources, wind: field });
+  }
+  return { scene, snapshot, mapping, effect, step };
+}
+
+test('khói độc lập fire/front, rate chỉ nhân area, coverage và smokeIntensity một lần', () => {
+  const { effect, snapshot, step } = setup({ parameters: { maxRatePerM2: 400 } });
+  snapshot.cells[0].coverage = 0.5;
+  snapshot.cells[0].smokeIntensity = 0.5;
+  step(1); // .01 m² * .5 coverage * .5 intensity * 400 = 1 hạt/s.
+  assert.equal(effect.getStats().alive, 1);
+  effect.dispose();
+});
+
+test('ngân sách phần lẻ cho lượng phát tương đương 30/60/120 FPS và độ mịn lưới', () => {
+  for (const fps of [30, 60, 120]) {
+    for (const [cols, rows] of [[4, 2], [8, 4]]) {
+      const { effect, snapshot, step } = setup({ cols, rows, capacity: 100 });
+      snapshot.cells.forEach(cell => { cell.smokeIntensity = 1; });
+      for (let frame = 0; frame < fps; frame++) step(1 / fps);
+      assert.equal(effect.getStats().alive, 80);
+      effect.dispose();
+    }
+  }
+});
+
+test('điểm sinh nằm trong ô chữ nhật và lệch normal, nguồn gone không phát', () => {
+  const { effect, snapshot, mapping, step } = setup({ cols: 4, rows: 1, capacity: 100,
+    parameters: { riseSpeed: 0, turbulenceStrength: 0, maxRatePerM2: 50000 } });
+  const sources = mapping.createSources(snapshot);
+  step(0.1, sources);
+  const a = effect.pool.arrays;
+  const zPositions = [];
+  effect.pool.forEachAlive(id => {
+    assert.ok(a.x[id] >= -0.2 && a.x[id] <= -0.1);
+    assert.ok(a.z[id] >= -0.1 && a.z[id] <= 0.1);
+    assert.ok(Math.abs(a.y[id] - 0.036) < 1e-7);
+    assert.ok(a.lifetime[id] > 0);
+    zPositions.push(a.z[id]);
+  });
+  assert.equal(zPositions.length, 100);
+  // Ô rộng .1 theo X nhưng .2 theo Z: không thu hẹp Z thành sqrt(area).
+  assert.ok(zPositions.some(z => Math.abs(z) > 0.08));
+  snapshot.cells[0].coverage = 0;
+  step(0.1, sources); // Nguồn cũ không được tái sinh hạt tại ô đã mất.
+  assert.equal(effect.getStats().alive, 100);
+  effect.dispose();
+});
+
+test('nguồn mất vẫn nâng, bám gió, nở, tan và thu hồi hạt hết đời', () => {
+  const { effect, step } = setup({ parameters: { lifetimeMin: 1, lifetimeMax: 1 } });
+  step(0.1);
+  const a = effect.pool.arrays;
+  const initial = { x: a.x[0], y: a.y[0], size: a.size[0], alpha: a.alpha[0], age: a.age[0] };
+  step(0);
+  assert.equal(a.age[0], initial.age);
+  assert.equal(effect.getStats().alive, 1);
+  step(0.6, [], new WindField({ speed: 0.1, angleDeg: 0 }));
+  assert.equal(effect.getStats().alive, 1);
+  assert.ok(a.x[0] > initial.x);
+  assert.ok(a.y[0] > initial.y);
+  assert.ok(a.size[0] > initial.size);
+  assert.ok(a.alpha[0] < initial.alpha);
+  assert.ok(a.age[0] > initial.age);
+  step(1, []);
+  assert.equal(effect.getStats().alive, 0);
+  effect.dispose();
+});
+
+test('đầy capacity bỏ births, không giữ backlog để xả khi có chỗ trống', () => {
+  const { effect, step } = setup({ capacity: 1 });
+  step(0.5); // 5 births, chỉ giữ 1.
+  assert.deepEqual(effect.getStats(), { alive: 1, capacity: 1, droppedBirths: 4 });
+  effect.pool.release(0);
+  step(0.01); // Chỉ tích lũy .1 birth, không xả 4 births đã bỏ.
+  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 1, droppedBirths: 4 });
+  effect.dispose();
+});
+
+test('sync chỉ tải instance buffers, không tăng tuổi/sinh hạt; reset xóa instance count', () => {
+  const { effect, scene, step } = setup();
+  const attributes = { ...effect.geometry.attributes };
+  step(0.1);
+  const before = { ...effect.getStats(), age: effect.pool.arrays.age[0] };
+  effect.sync(0);
+  effect.sync(0.75);
+  assert.deepEqual({ ...effect.getStats(), age: effect.pool.arrays.age[0] }, before);
+  assert.equal(effect.geometry.instanceCount, 1);
+  assert.ok(effect.mesh.isMesh);
+  assert.ok(effect.geometry.isInstancedBufferGeometry);
+  assert.equal(effect.geometry.index.count, 6); // Một quad, tái sử dụng cho các hạt.
+  assert.equal(effect.geometry.attributes.position.count, 4);
+  for (const [name, field] of [['particlePosition', 'x'], ['particleVelocity', 'vx']]) {
+    assert.ok(effect.geometry.attributes[name].isInstancedBufferAttribute);
+    assert.equal(effect.geometry.attributes[name].getX(0), effect.pool.arrays[field][0]);
+  }
+  for (const key of Object.keys(attributes)) assert.equal(effect.geometry.attributes[key], attributes[key]);
+  assert.equal(effect.material.depthWrite, false);
+  assert.equal(effect.material.depthTest, true);
+  assert.equal(effect.material.uniforms.maxStretch.value, effect.parameters.maxStretch);
+  assert.equal(effect.material.uniforms.stretchTime.value, effect.parameters.stretchTime);
+  effect.reset();
+  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 16, droppedBirths: 0 });
+  assert.equal(effect.geometry.instanceCount, 0);
+  assert.equal(scene.children.length, 1);
+  effect.dispose();
+});
+
+test('reset cùng seed tái hiện dữ liệu hạt và xóa cả ngân sách phần lẻ', () => {
+  const { effect, snapshot, step } = setup();
+  step(0.1);
+  const first = Object.fromEntries(Object.entries(effect.pool.arrays).map(([key, values]) => [key, [...values]]));
+  effect.reset({ seed: 42 });
+  snapshot.simTime = 0;
+  step(0.1);
+  for (const [key, values] of Object.entries(first)) assert.deepEqual([...effect.pool.arrays[key]], values);
+  effect.reset({ seed: 43 });
+  snapshot.simTime = 0;
+  step(0.1);
+  assert.notDeepEqual([...effect.pool.arrays.x], first.x);
+  effect.reset();
+  step(0.05);
+  effect.reset();
+  step(0.05);
+  assert.equal(effect.getStats().alive, 0);
+  effect.dispose();
+});
+
+test('dispose lặp không lỗi, chỉ gỡ và hủy tài nguyên effect sở hữu', () => {
+  const { effect, scene, step } = setup();
+  const other = new THREE.Object3D();
+  scene.add(other);
+  let geometryDisposals = 0;
+  let materialDisposals = 0;
+  effect.geometry.addEventListener('dispose', () => geometryDisposals++);
+  effect.material.addEventListener('dispose', () => materialDisposals++);
+  step(0.1);
+  effect.dispose();
+  effect.dispose();
+  effect.sync();
+  step(0.1);
+  assert.deepEqual(scene.children, [other]);
+  assert.equal(geometryDisposals, 1);
+  assert.equal(materialDisposals, 1);
+  assert.equal(effect.getStats().alive, 0);
+});
+
+test('từ chối dt/time/seed/tham số sai trước khi thay trạng thái', () => {
+  const { effect, snapshot, step } = setup();
+  step(0.1);
+  const before = effect.getStats();
+  const context = { simTime: snapshot.simTime, snapshot, sources: [], wind: new WindField() };
+  for (const dt of [-1, NaN, Infinity]) assert.throws(() => effect.step(dt, context), RangeError);
+  assert.throws(() => effect.step(0.1, { ...context, simTime: 999 }), RangeError);
+  assert.throws(() => effect.reset({ seed: -1 }), RangeError);
+  assert.throws(() => effect.sync(1), RangeError);
+  assert.deepEqual(effect.getStats(), before);
+  for (const parameters of [{ lifetimeMin: 0 }, { lifetimeMax: 0.1 }, { opacity: 2 }, { maxRatePerM2: -1 },
+    { maxStretch: 0.5 }, { stretchTime: -1 }, { turbulenceStrength: -1 }]) {
+    assert.throws(() => new SmokeEffect({ scene: new THREE.Scene(), parameters }), RangeError);
+  }
+  effect.dispose();
+});
+
+test('opacity xuất hiện mềm, giữ giữa vòng đời rồi tan; fade-in không thu hồi hạt mới', () => {
+  const { effect, step } = setup({ parameters: {
+    maxRatePerM2: 10000, lifetimeMin: 1, lifetimeMax: 1, opacity: 0.2,
+  } });
+  step(0.01);
+  const a = effect.pool.arrays;
+  const newbornAlpha = a.alpha[0];
+  assert.equal(effect.getStats().alive, 1);
+  assert.ok(newbornAlpha > 0 && newbornAlpha < 0.02);
+  step(0.09, []);
+  const plateauAlpha = a.alpha[0];
+  assert.ok(plateauAlpha > newbornAlpha);
+  assert.ok(Math.abs(plateauAlpha - 0.2) < 1e-7);
+  step(0.4, []);
+  assert.ok(Math.abs(a.alpha[0] - plateauAlpha) < 1e-7);
+  step(0.25, []);
+  assert.ok(a.alpha[0] > 0 && a.alpha[0] < plateauAlpha);
+  step(0.3, []);
+  assert.equal(effect.getStats().alive, 0);
+  effect.dispose();
+});
+
+test('đổi tốc độ và gust không thay số hạt phát hoặc ngân sách emission', () => {
+  const calm = setup({ capacity: 100 });
+  const windy = setup({ capacity: 100 });
+  const strongWind = new WindField({ speed: 0.5, gustStrength: 1 });
+  for (let frame = 0; frame < 60; frame++) {
+    calm.step(1 / 60);
+    windy.step(1 / 60, undefined, strongWind);
+  }
+  assert.deepEqual(windy.effect.getStats(), calm.effect.getStats());
+  assert.equal(windy.effect.getStats().alive, 10);
+  assert.ok(windy.effect.pool.arrays.x[0] > calm.effect.pool.arrays.x[0]);
+  calm.effect.dispose(); windy.effect.dispose();
+});
+
+test('xoáy nhẹ lặp lại theo seed, bị chặn biên độ và có thể tắt', () => {
+  const parameters = { maxRatePerM2: 10000, riseSpeed: 0, turbulenceStrength: 0.02 };
+  const first = setup({ parameters });
+  const repeat = setup({ parameters });
+  const still = setup({ parameters: { ...parameters, turbulenceStrength: 0 } });
+  for (const run of [first, repeat, still]) run.step(0.01);
+  const start = { x: first.effect.pool.arrays.x[0], z: first.effect.pool.arrays.z[0] };
+  const stillStart = { x: still.effect.pool.arrays.x[0], z: still.effect.pool.arrays.z[0] };
+  for (let frame = 0; frame < 100; frame++) {
+    for (const run of [first, repeat, still]) run.step(0.01, []);
+    assert.ok(Math.abs(first.effect.pool.arrays.vx[0]) <= 0.020001);
+    assert.ok(Math.abs(first.effect.pool.arrays.vz[0]) <= 0.020001);
+  }
+  const a = first.effect.pool.arrays;
+  assert.ok(Math.hypot(a.x[0] - start.x, a.z[0] - start.z) > 0.00001);
+  assert.ok(Math.abs(a.x[0] - start.x) <= 0.020001);
+  assert.ok(Math.abs(a.z[0] - start.z) <= 0.020001);
+  for (const key of Object.keys(a)) assert.deepEqual(a[key], repeat.effect.pool.arrays[key]);
+  assert.equal(still.effect.pool.arrays.x[0], stillStart.x);
+  assert.equal(still.effect.pool.arrays.z[0], stillStart.z);
+  first.effect.dispose(); repeat.effect.dispose(); still.effect.dispose();
+});
