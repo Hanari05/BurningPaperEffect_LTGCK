@@ -1,15 +1,18 @@
 attribute float aSize;
 attribute float aAlpha;
 attribute float aLife;
+attribute float aSeed;
 
 uniform float uViewportHeight;
 
 varying float vAlpha;
 varying float vLife;
+varying float vSeed;
 
 void main() {
     vAlpha = aAlpha;
     vLife = aLife;
+    vSeed = aSeed;
 
     vec4 mvPosition =
         modelViewMatrix * vec4(position, 1.0);

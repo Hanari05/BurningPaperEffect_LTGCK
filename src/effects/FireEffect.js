@@ -79,6 +79,10 @@ export class FireEffect {
         this.alphas = new Float32Array(capacity);
         this.lives = new Float32Array(capacity);
 
+        // Private visual data owned by FireEffect.
+        this.flameSeeds = new Float32Array(capacity);
+        this.visualSeeds = new Float32Array(capacity);
+
         this.geometry = new THREE.BufferGeometry();
 
         this.geometry.setAttribute(
@@ -103,6 +107,12 @@ export class FireEffect {
             'aLife',
             new THREE.BufferAttribute(this.lives, 1)
                 .setUsage(THREE.DynamicDrawUsage)
+        );
+
+        this.geometry.setAttribute(
+    'aSeed',
+    new THREE.BufferAttribute(this.visualSeeds, 1)
+        .setUsage(THREE.DynamicDrawUsage)
         );
 
         this.geometry.setDrawRange(0, 0);
@@ -295,6 +305,10 @@ export class FireEffect {
             this._randomRange(0.75, 1.25);
 
         a.alpha[id] = 1;
+        // Deterministic visual variation without consuming PRNG.
+        this.flameSeeds[id] = (
+         Math.imul(this.randomState ^ id, 0x9e3779b1) >>> 0
+    ) / 4294967296;
 
         return true;
     }
@@ -410,13 +424,24 @@ export class FireEffect {
             a.vz[id] +=
                 (wind.z - a.vz[id]) * response;
 
-            // Cap nhat vi tri.
-            a.x[id] += a.vx[id] * dt;
-            a.y[id] += a.vy[id] * dt;
-            a.z[id] += a.vz[id] * dt;
+            // Gentle flame turbulence based on simulation age.
+    const phase = this.flameSeeds[id] * Math.PI * 2;
 
-            // Hat lua mo dan theo tuoi.
-            a.alpha[id] = 1 - life;
+    const swayX = Math.sin(
+      a.age[id] * 19 + phase
+    ) * p.lateralSpeed * 0.45;
+
+    const swayZ = Math.cos(
+    a.age[id] * 15 + phase
+    ) * p.lateralSpeed * 0.45;
+
+// Keep the shared wind response.
+    a.x[id] += (a.vx[id] + swayX) * dt;
+    a.y[id] += a.vy[id] * dt;
+    a.z[id] += (a.vz[id] + swayZ) * dt;
+
+// Smooth fade-out.
+    a.alpha[id] = 1 - life * life;
         });
     }
 
@@ -450,11 +475,21 @@ export class FireEffect {
             this.positions[offset + 1] = a.y[id];
             this.positions[offset + 2] = a.z[id];
 
-            this.sizes[index] =
-                a.size[id] * (1 - life * 0.5);
+            // Grow quickly, then shrink toward the end of life.
+    const growth = Math.min(1, life / 0.15);
 
-            this.alphas[index] = a.alpha[id];
-            this.lives[index] = life;
+    const sizeFactor =
+         (0.65 + 0.35 * growth) *
+         (1 - life * 0.55);
+
+    this.sizes[index] =
+          a.size[id] * sizeFactor;
+
+    this.alphas[index] = a.alpha[id];
+    this.lives[index] = life;
+
+    this.visualSeeds[index] =
+    this.flameSeeds[id];
 
             index++;
         });
@@ -470,6 +505,9 @@ export class FireEffect {
 
         this.geometry.attributes
             .aLife.needsUpdate = true;
+
+        this.geometry.attributes
+            .aSeed.needsUpdate = true;    
 
         this.geometry.setDrawRange(0, index);
     }
