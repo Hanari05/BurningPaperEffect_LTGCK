@@ -330,3 +330,28 @@ Thay đổi so với bộ khung trước: LogSurface -> PaperSurface; LogMateria
 Mọi thay đổi schema phải sửa cùng contract, JSDoc, fixture, validator và bên sử dụng, được TV1 và ít nhất một người nhận dữ liệu duyệt. So khớp phiên bản chính xác; không bỏ qua lỗi version. Thêm trường công khai nâng minor; đổi tên/đơn vị/ý nghĩa nâng major. Sửa văn phong không đổi schema không cần nâng version.
 
 Giới hạn bắt buộc: giấy phẳng, cố định; chưa có cơ học cong/rách/tách mảnh, chất lưu, oxy/nước/độ ẩm. Tro rơi, smoke ribbon và glow hậu kỳ là mở rộng sau khi các chức năng chính hoàn thiện.
+
+## 16. Quy tắc mở rộng (Cải thiện lần 2 — TV1 đề xuất, chờ Hân/Uy/Diệp review đồng bộ)
+
+Các bổ sung dưới đây giữ nguyên `contractVersion: '2.0.0'` và 7 `phase` để tương thích ngược với fixture/shader hiện tại; nếu cả nhóm chốt bắt buộc trong schema chung sẽ nâng lên `2.1.0` đồng bộ validator, fixture và test.
+
+### 16.1 Mặt nạ nhị phân mịn (`src/shared/fineMask.js`)
+- `SimulationSnapshot` có thể đính kèm view chỉ đọc tùy chọn `fineMask: { cols, rows, subdivision, data }`:
+  - `subdivision` mặc định `4` (hỗ trợ `4..8`), `cols = surface.cols * subdivision`, `rows = surface.rows * subdivision` (ví dụ `256 × 192` cho lưới `64 × 48`).
+  - `data` là `Uint8Array(cols * rows)` mang giá trị nhị phân `255` (còn giấy) hoặc `0` (thủng), sẵn sàng đưa trực tiếp lên `THREE.DataTexture`.
+- Quy tắc thống nhất CPU/GPU:
+  - Ô nguyên (`coverage >= 1 - 1e-6`) luôn giữ kín (`255`); ô `gone` luôn rỗng (`0`).
+  - Ô đang rã (`0 < coverage < 1`) nội suy song tuyến `coverage` tại tâm điểm mịn và so với ngưỡng tĩnh theo tọa độ UV và `seed` (đổi độ phân giải lưới nhiệt không làm đổi kích thước vết rã).
+  - Đơn điệu chỉ xóa thêm điểm (`255 -> 0`); chỉ `reset()` mới phục hồi.
+  - Khi ô nhiệt mất điểm mịn cuối cùng (`presentCounts[cellId] === 0`), `CombustionModel` chuẩn hóa ô đó sang `gone` ngay lập tức.
+  - `CombustionModel.ignite()` và `PaperMask.sample()` cùng gọi `isFineMaskPresentAtUV(fineMask, u, v)`: nếu UV rơi vào phần thủng bên trong một ô vẫn còn giấy thì trả `present = false` / `reason = 'hole'` ngay.
+
+### 16.2 Tín hiệu kết thúc mô phỏng (`CombustionModel.hasPendingActivity()`)
+- Trả `true` khi mô hình còn nguồn châm ngoài đang hoạt động, còn ô đang phản ứng (`flaming`/`smoldering`), còn nhiệt/khói/ánh than dư (`heating`/`cooling` có `heat >= heatingThreshold` hoặc bất kỳ intensity `> 0`); trả `false` khi toàn bộ tờ giấy chỉ còn `unburned`/`spent`/`gone` đã nguội và hết nguồn châm.
+
+### 16.3 Mặt giấy cong & điểm sinh hợp lệ (đề xuất phối hợp TV4/TV2/TV3)
+- Khi TV4 nâng cấp từ giấy phẳng sang mặt giấy cong:
+  - `surface.sampleAtUV(u, v)` trả `{ position, normal, present }`.
+  - `surface.sampleEmission(cellId, random)` trả điểm sinh hợp lệ trên phần còn giấy của ô (tôn trọng `fineMask`) hoặc `null`.
+  - `StepContext` truyền kèm `surface` để `FireEffect`, `SmokeEffect`, `EmberEffect` gọi chung khi sinh hạt.
+- Trình tự mỗi bước cố định: `model.step(dt)` → đồng bộ `fineMask` & bề mặt → `createSources(snapshot)` → cập nhật các hệ hạt; trước khi vẽ mới đồng bộ vật liệu, hạt và đèn. Tốc độ sinh vẫn giữ nguyên `maxRatePerM2 * areaM2 * coverage * intensity` (không nhân thêm `front` hay tỉ lệ `fineMask`). Pause đóng băng cả nhiễu theo thời gian.

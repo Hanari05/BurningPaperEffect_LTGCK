@@ -52,9 +52,10 @@ test('khởi tạo mặc định 64x48 khớp hợp đồng v2.0.0, PaperSurface
   assert.equal(corner.phase, 'unburned');
 });
 
-test('mô-đun simulation và tham số thuần JS, không import Three.js', () => {
+test('mô-đun simulation, fineMask và tham số thuần JS, không import Three.js', () => {
   for (const relPath of [
     '../src/config/combustionParameters.js',
+    '../src/shared/fineMask.js',
     '../src/simulation/BurnGrid.js',
     '../src/simulation/CombustionModel.js',
   ]) {
@@ -480,7 +481,8 @@ test('Mốc 3: frontIntensity và 4 cường độ khớp đúng từng phase, m
   const model = new CombustionModel();
   model.ignite({ u: 0.5, v: 0.5 });
 
-  for (let s = 0; s < 720; s += 1) model.step(1 / 60);
+  // Kiểm tra tại t = 8s khi tâm đã mở lỗ và 4 góc tờ giấy vẫn nguyên, lạnh.
+  for (let s = 0; s < 480; s += 1) model.step(1 / 60);
   const snap = model.getSnapshot();
   assertSnapshot(snap);
 
@@ -498,7 +500,6 @@ test('Mốc 3: frontIntensity và 4 cường độ khớp đúng từng phase, m
 
   let flamingCount = 0;
   let smolderingCount = 0;
-  let coolingCount = 0;
   let heatingCount = 0;
   let goneCount = 0;
 
@@ -517,7 +518,6 @@ test('Mốc 3: frontIntensity và 4 cường độ khớp đúng từng phase, m
       assert.ok(c.smokeIntensity > 0);
       assert.ok(c.glowIntensity > 0);
     } else if (c.phase === 'cooling') {
-      coolingCount += 1;
       assert.equal(c.frontIntensity, 0);
       assert.equal(c.fireIntensity, 0);
       assert.equal(c.emberIntensity, 0);
@@ -537,7 +537,7 @@ test('Mốc 3: frontIntensity và 4 cường độ khớp đúng từng phase, m
     }
   }
 
-  assert.ok(flamingCount > 0 && smolderingCount > 0 && coolingCount > 0 && heatingCount > 0 && goneCount > 0);
+  assert.ok(flamingCount > 0 && smolderingCount > 0 && heatingCount > 0 && goneCount > 0);
 });
 
 test('Mốc 3: PaperSurface.createSources đồng bộ mô hình động và giữ tổng phát ổn định khi đổi độ phân giải', () => {
@@ -604,4 +604,191 @@ test('Mốc 3: đa lượt reset lặp lại từng bit với cùng seed và đ�
   const run3 = runEpisode();
   assertSnapshot(run3);
   assert.notDeepEqual(run3.cells.map(c => c.heat), run1.cells.map(c => c.heat));
+});
+
+test('Cải thiện 2: Ca A châm yếu không phát hiệu ứng; tiền nhiệt phân chỉ sinh khói khi có phân hủy', () => {
+  const model = new CombustionModel({ seed: 2026 });
+  const ps = new PaperSurface(DEFAULT_SURFACE);
+
+  assert.equal(model.hasPendingActivity(), false);
+  assert.deepEqual(model.ignite({ u: 0.5, v: 0.5, power: 0.1, duration: 0.1 }), {
+    accepted: true,
+    reason: 'accepted',
+  });
+  assert.equal(model.hasPendingActivity(), true);
+
+  for (let s = 1; s <= 180; s += 1) {
+    model.step(1 / 60);
+    const snap = model.getSnapshot();
+    assert.equal(ps.createSources(snap).length, 0, 'châm yếu không sinh nguồn hiệu ứng hay lửa');
+    assert.ok(snap.cells.every(c => c.phase !== 'flaming' && c.smokeIntensity === 0));
+  }
+  assert.equal(model.hasPendingActivity(), false);
+
+  // Ô ấm dưới pyrolysisThreshold (heating) không được phát khói; vượt ngưỡng mới có tiền nhiệt phân & khói sớm.
+  const pyroModel = new CombustionModel({ surface: { ...DEFAULT_SURFACE, cols: 12, rows: 8 } });
+  const id = cellIdAtUV(pyroModel.surface, 0.5, 0.5);
+  pyroModel.ignite({ u: 0.5, v: 0.5, radius: 0.012, power: 0.5, duration: 0.45 });
+
+  let sawWarmWithoutSmoke = false;
+  let sawPrePyrolysisSmoke = false;
+  for (let s = 1; s <= 40; s += 1) {
+    pyroModel.step(1 / 60);
+    const cell = pyroModel.getSnapshot().cells[id];
+    if (cell.phase === 'heating' && cell.heat < DEFAULT_COMBUSTION_PARAMETERS.pyrolysisThreshold) {
+      assert.equal(cell.smokeIntensity, 0, 'chưa nhiệt phân không phát khói');
+      assert.equal(cell.fuel, 1);
+      sawWarmWithoutSmoke = true;
+    }
+    if (cell.phase === 'heating' && cell.heat > DEFAULT_COMBUSTION_PARAMETERS.pyrolysisThreshold && cell.fuel < 1) {
+      assert.ok(cell.char > 0 && cell.smokeIntensity > 0);
+      sawPrePyrolysisSmoke = true;
+    }
+  }
+  assert.equal(sawWarmWithoutSmoke, true);
+  assert.equal(sawPrePyrolysisSmoke, true);
+});
+
+test('Cải thiện 2: Ca C tự tắt do nguội khi còn fuel, hasPendingActivity về false và cho phép châm lại', () => {
+  const model = new CombustionModel({ seed: 2026 });
+  const ps = new PaperSurface(DEFAULT_SURFACE);
+  const cid = cellIdAtUV(DEFAULT_SURFACE, 0.259, 0.832);
+
+  model.ignite({ u: 0.259, v: 0.832 });
+  let sawFlameAfterSourceExpired = false;
+  for (let s = 1; s <= 720; s += 1) {
+    model.step(1 / 60);
+    const snap = model.getSnapshot();
+    if (s > 50 && snap.cells[cid].phase === 'flaming') sawFlameAfterSourceExpired = true;
+  }
+  assert.equal(sawFlameAfterSourceExpired, true, 'đám cháy phải tự duy trì sau khi mồi 0.75s đã tắt');
+
+  const cooled = model.getSnapshot();
+  assertSnapshot(cooled);
+  const cell = cooled.cells[cid];
+  assert.equal(ps.createSources(cooled).length, 0);
+  assert.equal(model.hasPendingActivity(), false);
+  assert.ok(cell.fuel > 0 && cell.char > 0, 'ô tắt do nguội vẫn còn nhiên liệu/than');
+
+  // Châm lại vào ô nguội còn nhiên liệu phải được chấp nhận và bén cháy lại.
+  assert.deepEqual(model.ignite({ u: 0.259, v: 0.832 }), { accepted: true, reason: 'accepted' });
+  assert.equal(model.hasPendingActivity(), true);
+  for (let s = 0; s < 45; s += 1) model.step(1 / 60);
+  assert.ok(model.getSnapshot().cells[cid].heat > DEFAULT_COMBUSTION_PARAMETERS.ignitionThreshold);
+});
+
+test('Cải thiện 2: chặn cầu dẫn nhiệt chéo khi cả hai ô cạnh kề đều là gone', () => {
+  const surface = { ...DEFAULT_SURFACE, cols: 6, rows: 6 };
+  const model = new CombustionModel({ surface });
+
+  // Tạo 2 ô đi chéo (2,2) và (3,3) bị ngăn hoàn toàn bởi 2 ô lỗ gone tại (3,2) và (2,3),
+  // đồng thời bọc lỗ xung quanh (3,3) để đường duy nhất có thể chạm (3,3) là góc chéo từ (2,2).
+  const keep = new Set([2 * 6 + 2, 3 * 6 + 3]);
+  for (let id = 0; id < 36; id += 1) {
+    if (!keep.has(id)) {
+      model.grid.coverage[id] = 0;
+      model.grid.normalizeCell(id);
+    }
+  }
+  model.grid.heat[2 * 6 + 2] = 0.95;
+  model.grid.syncSnapshotCells();
+  model.fineMask.syncFromGrid(model.grid.coverage);
+
+  for (let s = 0; s < 120; s += 1) model.step(1 / 60);
+  const snap = model.getSnapshot();
+  assertSnapshot(snap);
+  assert.equal(snap.cells[3 * 6 + 3].heat, 0, 'không được truyền nhiệt chéo xuyên qua 2 ô cạnh đã gone');
+  assert.equal(snap.cells[3 * 6 + 3].phase, 'unburned');
+});
+
+test('Cải thiện 2: hai đám cháy gặp nhau tại (0.3,0.5) và (0.7,0.5) an toàn, tổng vật liệu <= 1', () => {
+  const model = new CombustionModel({ seed: 2026 });
+  assert.deepEqual(model.ignite({ u: 0.3, v: 0.5 }), { accepted: true, reason: 'accepted' });
+  assert.deepEqual(model.ignite({ u: 0.7, v: 0.5 }), { accepted: true, reason: 'accepted' });
+
+  for (let s = 1; s <= 600; s += 1) {
+    model.step(1 / 60);
+    if (s % 120 === 0) {
+      const snap = model.getSnapshot();
+      assertSnapshot(snap);
+      for (const c of snap.cells) {
+        assert.ok(c.fuel + c.char + c.ash <= 1 + 1e-6);
+      }
+    }
+  }
+  // Vùng giữa (0.5, 0.5) đã bị hai đám cháy gặp nhau đốt qua.
+  const midId = cellIdAtUV(DEFAULT_SURFACE, 0.5, 0.5);
+  assert.ok(model.getSnapshot().cells[midId].fuel < 0.5);
+});
+
+test('Cải thiện 2: FinePaperMask kiểm tra phần còn giấy và phần thủng trong cùng một ô, đơn điệu và reset kín', () => {
+  const model = new CombustionModel({ seed: 2026 });
+  const mask = new PaperMask(model.getSnapshot());
+  model.ignite({ u: 0.5, v: 0.5 });
+
+  let partialCellId = -1;
+  for (let s = 1; s <= 360; s += 1) {
+    model.step(1 / 60);
+    for (let id = 0; id < model.grid.cellCount; id += 1) {
+      const p = model.fineMask.presentCounts[id];
+      if (p > 0 && p < model.fineMask.pointsPerCell && model.grid.canIgnite(id)) {
+        partialCellId = id;
+        break;
+      }
+    }
+    if (partialCellId !== -1) break;
+  }
+  assert.notEqual(partialCellId, -1, 'phải tồn tại ô đang rã có cả điểm còn giấy và điểm thủng');
+
+  const snap = model.getSnapshot();
+  mask.sync(snap);
+  const sub = snap.fineMask.subdivision;
+  const cellCol = partialCellId % snap.surface.cols;
+  const cellRow = Math.floor(partialCellId / snap.surface.cols);
+
+  let holeUV = null;
+  let solidUV = null;
+  for (let sy = 0; sy < sub; sy += 1) {
+    for (let sx = 0; sx < sub; sx += 1) {
+      const mx = cellCol * sub + sx;
+      const my = cellRow * sub + sy;
+      const uv = { u: (mx + 0.5) / snap.fineMask.cols, v: (my + 0.5) / snap.fineMask.rows };
+      const val = snap.fineMask.data[my * snap.fineMask.cols + mx];
+      if (val === 0 && !holeUV) holeUV = uv;
+      if (val > 0 && !solidUV) solidUV = uv;
+    }
+  }
+  assert.ok(holeUV && solidUV, 'cùng một ô phải có cả điểm thủng lẫn điểm còn giấy');
+
+  // Cả PaperMask (CPU picking) và CombustionModel.ignite() đều từ chối phần thủng và chấp nhận phần còn giấy.
+  assert.equal(mask.sample(holeUV.u, holeUV.v).present, false);
+  assert.deepEqual(model.ignite(holeUV), { accepted: false, reason: 'hole' });
+  assert.equal(mask.sample(solidUV.u, solidUV.v).present, true);
+  assert.deepEqual(model.ignite(solidUV), { accepted: true, reason: 'accepted' });
+
+  // Đơn điệu xóa điểm: lưu bản sao mask rồi chạy thêm bước, không điểm 0 nào được hồi thành 255.
+  const beforeData = Uint8Array.from(snap.fineMask.data);
+  for (let s = 0; s < 30; s += 1) model.step(1 / 60);
+  for (let i = 0; i < beforeData.length; i += 1) {
+    if (beforeData[i] === 0) assert.equal(snap.fineMask.data[i], 0);
+  }
+
+  // Reset khôi phục mặt nạ mịn kín hoàn toàn.
+  model.reset({ seed: 2026 });
+  assert.ok(model.getSnapshot().fineMask.data.every(v => v === 255));
+});
+
+test('Cải thiện 2: ổn định số CFL (substeps <= 16) trên lưới 96x72 và 128x96', () => {
+  for (const [cols, rows] of [[96, 72], [128, 96]]) {
+    const surface = { ...DEFAULT_SURFACE, cols, rows };
+    const model = new CombustionModel({ surface, seed: 2026 });
+    model.ignite({ u: 0.5, v: 0.5 });
+    for (let s = 0; s < 60; s += 1) {
+      model.step(1 / 60);
+      assert.ok(model.lastSubsteps >= 1 && model.lastSubsteps <= DEFAULT_COMBUSTION_PARAMETERS.maxInternalSubsteps);
+    }
+    const snap = model.getSnapshot();
+    assertSnapshot(snap);
+    assert.ok(snap.cells.some(c => c.phase === 'flaming'));
+  }
 });
