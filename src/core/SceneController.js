@@ -1,0 +1,157 @@
+import { DEFAULT_RUNTIME } from '../config/defaults.js';
+import { DEFAULT_QUALITY, QUALITY_PRESETS } from '../config/qualityPresets.js';
+import { PaperMask } from '../scene/PaperMask.js';
+import { PaperSurface } from '../scene/PaperSurface.js';
+import { assertSnapshot } from '../shared/assertSnapshot.js';
+import { SimulationClock } from './SimulationClock.js';
+
+const restartsRun = ({ type }) => type === 'reset' || type === 'load-fixture';
+
+/** Sở hữu một đồng hồ và một vòng RAF cho cả cảnh. Mô hình/hiệu ứng được truyền qua API chung. */
+export class SceneController {
+  constructor({ model, preview, view, wind, fireLight, createEffects, debug, onIgnition, onError }) {
+    Object.assign(this, { model, preview, view, wind, fireLight, createEffects, debug, onIgnition, onError });
+    this.clock = new SimulationClock();
+    this.settings = { paused: DEFAULT_RUNTIME.paused, timeScale: DEFAULT_RUNTIME.timeScale };
+    this.commands = [];
+    this.snapshot = this.readSnapshot(0, true);
+    this.surface = new PaperSurface(this.snapshot.surface);
+    this.mask = new PaperMask(this.snapshot);
+    this.sources = this.surface.createSources(this.snapshot);
+    this.setQuality(DEFAULT_QUALITY);
+  }
+
+  enqueue(command) { this.commands.push(command); }
+
+  readSnapshot(expectedTime, validate = false) {
+    const snapshot = this.model.getSnapshot();
+    if (validate) assertSnapshot(snapshot);
+    if (!Number.isFinite(snapshot.simTime) || Math.abs(snapshot.simTime - expectedTime) > 1e-6) {
+      throw new Error('Snapshot và SimulationClock đang lệch thời gian mô phỏng.');
+    }
+    return snapshot;
+  }
+
+  setQuality(quality) {
+    if (!Object.hasOwn(QUALITY_PRESETS, quality) || quality === this.quality) return;
+    const preset = QUALITY_PRESETS[quality];
+    const effects = this.createEffects(preset, this.snapshot.seed);
+    for (const effect of Object.values(this.effects ?? {})) effect.dispose();
+    this.effects = effects;
+    this.quality = quality;
+    this.view.setPixelRatioLimit(preset.pixelRatio);
+    this.debug.resetMeasurements();
+  }
+
+  syncPaper() {
+    this.view.paperMaterial.sync(this.snapshot);
+    this.mask.sync(this.snapshot);
+  }
+
+  resetRun(type, seed) {
+    if (type === 'load-fixture') this.preview.loadFixture({ seed });
+    else this.model.reset({ seed });
+
+    this.clock.reset();
+    this.snapshot = this.readSnapshot(0, true);
+    this.sources = this.surface.createSources(this.snapshot);
+    for (const effect of Object.values(this.effects)) effect.reset({ seed: this.snapshot.seed });
+    this.fireLight.reset();
+    this.wind.reset({ seed: this.snapshot.seed });
+    this.syncPaper();
+    this.debug.resetMeasurements();
+    this.onIgnition({ reason: type });
+  }
+
+  drainCommands() {
+    const commands = this.commands.splice(0);
+    const lastRestart = commands.findLastIndex(command => restartsRun(command)
+      && (command.type !== 'load-fixture' || this.preview));
+    let rebaseTime = false;
+    commands.forEach(({ type, payload = {} }, index) => {
+      switch (type) {
+        case 'ignite':
+          if (index > lastRestart) {
+            const result = this.preview ? { accepted: false, reason: 'preview' } : this.model.ignite(payload);
+            this.onIgnition(result, payload);
+          }
+          break;
+        case 'reset':
+        case 'load-fixture':
+          if (type === 'load-fixture' && !this.preview) break;
+          this.resetRun(type, payload.seed ?? this.snapshot.seed);
+          rebaseTime = true;
+          break;
+        case 'set-paused':
+          if (this.settings.paused !== payload.paused) {
+            this.settings.paused = payload.paused;
+            this.clock.clearBacklog();
+            this.debug.resetMeasurements();
+            rebaseTime = true;
+          }
+          break;
+        case 'set-wind': this.wind.setSettings(payload); break;
+        case 'set-time-scale': this.settings.timeScale = payload.timeScale; break;
+        case 'set-debug-mode': this.view.paperMaterial.setDebugMode(payload.mode); break;
+        case 'set-quality': this.setQuality(payload.quality); break;
+        case 'set-view': this.view.setCameraView(payload.view); break;
+      }
+    });
+    return rebaseTime;
+  }
+
+  frame(wallDt) {
+    const frameStart = performance.now();
+    const rebaseTime = this.drainCommands();
+    const effects = Object.values(this.effects);
+    const tick = this.clock.advance(rebaseTime ? 0 : wallDt, this.settings, (dt, nextTime) => {
+      this.model.step(dt);
+      this.snapshot = this.readSnapshot(nextTime);
+      if (!this.preview) this.sources = this.surface.createSources(this.snapshot);
+      const context = { simTime: nextTime, snapshot: this.snapshot, sources: this.sources, wind: this.wind };
+      for (const effect of effects) effect.step(dt, context);
+    });
+    if (tick.steps > 0 && !this.preview) this.syncPaper();
+    for (const effect of effects) effect.sync(tick.alpha);
+    this.fireLight.sync(this.snapshot, this.sources);
+    this.view.render();
+    this.debug.sync({
+      wallDt: rebaseTime ? 0 : wallDt, cpuMs: performance.now() - frameStart, tick,
+      snapshot: this.snapshot, mode: this.preview?.mode ?? 'simulation',
+      sourceCount: this.sources.length, lightIntensity: this.fireLight.light.intensity,
+      effects: this.effects, rendererInfo: this.view.renderer.info,
+    });
+  }
+
+  animate = timestamp => {
+    this.rafId = undefined;
+    const wallDt = this.timestamp === undefined ? 0 : (timestamp - this.timestamp) / 1000;
+    this.timestamp = timestamp;
+    try {
+      this.frame(wallDt);
+      this.rafId = requestAnimationFrame(this.animate);
+    } catch (error) {
+      this.onError(error);
+    }
+  };
+
+  setVisible(visible) {
+    if (this.disposed) return;
+    if (this.rafId !== undefined) cancelAnimationFrame(this.rafId);
+    this.rafId = undefined;
+    this.timestamp = undefined;
+    this.clock.clearBacklog();
+    this.debug.resetMeasurements();
+    if (visible) this.rafId = requestAnimationFrame(this.animate);
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.setVisible(false);
+    this.disposed = true;
+    for (const effect of Object.values(this.effects)) effect.dispose();
+    this.fireLight.dispose();
+    this.model.dispose?.();
+    this.commands.length = 0;
+  }
+}
