@@ -4,7 +4,7 @@
 |---|---|---|
 | 01-overview.md | TV4 | Đề bài, phạm vi tờ giấy, tham chiếu, kiến trúc và phân công |
 | 02-combustion.md | TV1 | Truyền nhiệt, phase, coverage, front, gone, điều kiện biên và giả định |
-| 03-fire-and-materials.md | TV2 | Lửa, chất liệu giấy, viền than nóng, lỗ thủng và texture dữ liệu |
+| 03-fire-and-materials.md | TV2 | Lửa, chất liệu giấy, viền than nóng, lỗ thủng và texture dữ liệu — bản kỹ thuật đã có; ảnh render cuối cần bổ sung |
 | 04-particles-smoke-embers.md | TV3 | Vòng đời hạt, pool, khói, tàn cháy nhỏ và gió |
 | 05-results.md | TV4 tổng hợp | Hình ảnh, đo máy, test, giới hạn, hướng mở rộng và cách chạy |
 

@@ -1,4 +1,3 @@
-
 uniform sampler2D stateMap;
 uniform sampler2D maskMap;
 uniform vec2 gridSize;
@@ -142,56 +141,384 @@ float fuel = visualState.a;
   float front = mask.g;
   float glow = mask.b;
 
-  // 1. Scorched paper.
-  float scorch = smoothstep(0.05, 0.40, heat);
+  // 1. Scorched paper with organic edge variation.
 
-  vec3 scorchColor = mix(
+// Large-scale irregular scorch pattern.
+float scorchNoise = paperNoise(
+    vUv * gridSize * 0.20 +
+    vec2(17.3, 9.1)
+);
+
+// Fine scorch variation.
+float scorchDetail = paperNoise(
+    vUv * gridSize * 0.55 +
+    vec2(4.7, 23.1)
+);
+
+// Slightly distort the visual scorch transition.
+float scorchOffset =
+    (scorchNoise - 0.5) * 0.10 +
+    (scorchDetail - 0.5) * 0.025;
+
+float scorch = smoothstep(
+    0.05 + scorchOffset,
+    0.40 + scorchOffset,
+    heat
+);
+
+// Natural burnt-paper color.
+vec3 scorchColor = mix(
     vec3(0.58, 0.32, 0.12),
     vec3(0.28, 0.12, 0.035),
     scorch
-  );
+);
 
-  color = mix(
+color = mix(
     color,
     scorchColor,
     scorch * (0.65 + 0.35 * (1.0 - fuel))
-  );
-
-  // 2. Charred material.
-  float charFactor = smoothstep(
-  0.015, 0.25, charAmount
 );
 
-vec3 charColor = vec3(0.022, 0.014, 0.009);
+  // 2. Charred material with natural charcoal variation.
 
-charColor *= 0.85 + fineGrain * 0.30;
-
-  color = mix(
-    color,
-    charColor,
-    charFactor
+  float charFactor = smoothstep(
+      0.015,
+      0.25,
+      charAmount
   );
 
-  // 3. Ash material.
+  // Combine paper grain layers.
+  float charGrain =
+      largeGrain * 0.35 +
+      fineGrain * 0.40 +
+      fiber * 0.25;
+
+  // Subtle charcoal color variation.
+  float charVariation = mix(
+      0.72,
+      1.18,
+      charGrain
+  );
+
+  // Deep black charcoal.
+  vec3 darkCharColor = vec3(
+      0.012,
+      0.009,
+      0.007
+  );
+
+  // Warm brown charcoal.
+  vec3 warmCharColor = vec3(
+      0.075,
+      0.038,
+      0.018
+  );
+
+  vec3 charColor = mix(
+      darkCharColor,
+      warmCharColor,
+      smoothstep(0.35, 0.75, charGrain)
+  );
+
+  charColor *= charVariation;
+
+  color = mix(
+      color,
+      charColor,
+      charFactor
+  );
+
+  // 3. Ash material with layered gray variation.
+
   float ashFactor = smoothstep(
-    0.0, 0.25, ashAmount
+      0.0,
+      0.25,
+      ashAmount
   ) * (1.0 - fuel);
 
-  float ashGrain =
-  largeGrain * 0.65 +
-  fineGrain * 0.35;
+  // Multi-scale ash texture.
+  // Softer ash texture with broader variations.
+float ashGrain =
+    largeGrain * 0.55 +
+    fineGrain * 0.30 +
+    fiber * 0.15;
 
-vec3 ashColor = mix(
-  vec3(0.17, 0.16, 0.15),
-  vec3(0.30, 0.29, 0.27),
-  ashGrain
+float ashVariation = mix(
+    0.90,
+    1.08,
+    ashGrain
 );
 
-  color = mix(
-    color,
-    ashColor,
-    ashFactor
+  // Cool gray ash.
+  vec3 lightAshColor = vec3(
+      0.36,
+      0.35,
+      0.33
   );
+
+  // Dark gray ash.
+  vec3 darkAshColor = vec3(
+      0.14,
+      0.135,
+      0.125
+  );
+
+  vec3 ashColor = mix(
+      darkAshColor,
+      lightAshColor,
+      smoothstep(0.25, 0.78, ashGrain)
+  );
+
+  ashColor *= ashVariation;
+
+  color = mix(
+      color,
+      ashColor,
+      ashFactor
+  );
+
+
+// 4. Organic charred fringe around actual burn holes.
+
+// Local coordinates inside the current grid cell.
+vec2 localCellUv = fract(
+    clamp(vUv, 0.0, 1.0) * gridSize
+);
+
+// Distance from the current pixel to a missing-material neighbor.
+float holeEdgeDistance = 2.0;
+
+vec2 neighborCell;
+vec2 neighborUv;
+float neighborCoverage;
+
+// Left neighbor.
+if (cell.x > 0.0) {
+    neighborCell = cell - vec2(1.0, 0.0);
+    neighborUv = (neighborCell + 0.5) / gridSize;
+
+    neighborCoverage = texture2D(
+        maskMap,
+        neighborUv
+    ).r;
+
+    if (
+        neighborCoverage * 255.0
+        < coverageCutoffByte + 0.5
+    ) {
+        holeEdgeDistance = min(
+            holeEdgeDistance,
+            localCellUv.x
+        );
+    }
+}
+
+// Right neighbor.
+if (cell.x < gridSize.x - 1.0) {
+    neighborCell = cell + vec2(1.0, 0.0);
+    neighborUv = (neighborCell + 0.5) / gridSize;
+
+    neighborCoverage = texture2D(
+        maskMap,
+        neighborUv
+    ).r;
+
+    if (
+        neighborCoverage * 255.0
+        < coverageCutoffByte + 0.5
+    ) {
+        holeEdgeDistance = min(
+            holeEdgeDistance,
+            1.0 - localCellUv.x
+        );
+    }
+}
+
+// Back neighbor.
+if (cell.y > 0.0) {
+    neighborCell = cell - vec2(0.0, 1.0);
+    neighborUv = (neighborCell + 0.5) / gridSize;
+
+    neighborCoverage = texture2D(
+        maskMap,
+        neighborUv
+    ).r;
+
+    if (
+        neighborCoverage * 255.0
+        < coverageCutoffByte + 0.5
+    ) {
+        holeEdgeDistance = min(
+            holeEdgeDistance,
+            localCellUv.y
+        );
+    }
+}
+
+// Front neighbor.
+if (cell.y < gridSize.y - 1.0) {
+    neighborCell = cell + vec2(0.0, 1.0);
+    neighborUv = (neighborCell + 0.5) / gridSize;
+
+    neighborCoverage = texture2D(
+        maskMap,
+        neighborUv
+    ).r;
+
+    if (
+        neighborCoverage * 255.0
+        < coverageCutoffByte + 0.5
+    ) {
+        holeEdgeDistance = min(
+            holeEdgeDistance,
+            1.0 - localCellUv.y
+        );
+    }
+}
+
+// --------------------------------------------------
+// DIAGONAL NEIGHBORS
+// --------------------------------------------------
+
+// Back-left corner.
+if (cell.x > 0.0 && cell.y > 0.0) {
+    neighborCell = cell + vec2(-1.0, -1.0);
+    neighborUv = (neighborCell + 0.5) / gridSize;
+
+    neighborCoverage = texture2D(
+        maskMap,
+        neighborUv
+    ).r;
+
+    if (
+        neighborCoverage * 255.0
+        < coverageCutoffByte + 0.5
+    ) {
+        holeEdgeDistance = min(
+            holeEdgeDistance,
+            length(localCellUv)
+        );
+    }
+}
+
+// Back-right corner.
+if (
+    cell.x < gridSize.x - 1.0 &&
+    cell.y > 0.0
+) {
+    neighborCell = cell + vec2(1.0, -1.0);
+    neighborUv = (neighborCell + 0.5) / gridSize;
+
+    neighborCoverage = texture2D(
+        maskMap,
+        neighborUv
+    ).r;
+
+    if (
+        neighborCoverage * 255.0
+        < coverageCutoffByte + 0.5
+    ) {
+        holeEdgeDistance = min(
+            holeEdgeDistance,
+            length(
+                vec2(
+                    1.0 - localCellUv.x,
+                    localCellUv.y
+                )
+            )
+        );
+    }
+}
+
+// Front-left corner.
+if (
+    cell.x > 0.0 &&
+    cell.y < gridSize.y - 1.0
+) {
+    neighborCell = cell + vec2(-1.0, 1.0);
+    neighborUv = (neighborCell + 0.5) / gridSize;
+
+    neighborCoverage = texture2D(
+        maskMap,
+        neighborUv
+    ).r;
+
+    if (
+        neighborCoverage * 255.0
+        < coverageCutoffByte + 0.5
+    ) {
+        holeEdgeDistance = min(
+            holeEdgeDistance,
+            length(
+                vec2(
+                    localCellUv.x,
+                    1.0 - localCellUv.y
+                )
+            )
+        );
+    }
+}
+
+// Front-right corner.
+if (
+    cell.x < gridSize.x - 1.0 &&
+    cell.y < gridSize.y - 1.0
+) {
+    neighborCell = cell + vec2(1.0, 1.0);
+    neighborUv = (neighborCell + 0.5) / gridSize;
+
+    neighborCoverage = texture2D(
+        maskMap,
+        neighborUv
+    ).r;
+
+    if (
+        neighborCoverage * 255.0
+        < coverageCutoffByte + 0.5
+    ) {
+        holeEdgeDistance = min(
+            holeEdgeDistance,
+            length(
+                vec2(
+                    1.0 - localCellUv.x,
+                    1.0 - localCellUv.y
+                )
+            )
+        );
+    }
+}
+
+
+// Irregular variation along the charred edge.
+float holeEdgeNoise = paperNoise(
+    vUv * gridSize * 1.5 +
+    vec2(19.7, 8.3)
+);
+
+float edgeVariation =
+    (holeEdgeNoise - 0.5) * 0.10;
+
+// Soft charred fringe.
+float holeEdgeFactor = 1.0 - smoothstep(
+    0.08 + edgeVariation,
+    0.48 + edgeVariation,
+    holeEdgeDistance
+);
+
+// Dark brown to charcoal transition.
+vec3 charEdgeColor = mix(
+    vec3(0.25, 0.105, 0.035),
+    vec3(0.035, 0.022, 0.014),
+    holeEdgeNoise
+);
+
+// Apply only to surviving material near actual holes.
+color = mix(
+    color,
+    charEdgeColor,
+    holeEdgeFactor * 0.72
+);
+
 
   // 4. Hot edge and glowing material.
 

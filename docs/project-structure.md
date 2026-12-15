@@ -46,13 +46,15 @@ BurningPaperEffect_LTGCK/
 │   │   └── ParticleEmitter.js                [có, TV3]
 │   ├── effects/
 │   │   ├── PaperMaterial.js                  [có nền, TV2 phát triển tiếp]
-│   │   ├── FireEffect.js                     [có, TV2]
+│   │   ├── FireEffect.js                     [có, TV2; sở hữu FireFront]
+│   │   ├── FireFront.js                      [có, TV2; ribbon chân lửa]
 │   │   ├── FireLight.js                      [có, TV2]
 │   │   ├── SmokeEffect.js                    [có, TV3]
 │   │   └── EmberEffect.js                    [có, TV3]
 │   ├── shaders/
 │   │   ├── paper.vert.glsl / paper.frag.glsl  [có nền, TV2]
-│   │   └── fire.vert.glsl / fire.frag.glsl    [có, TV2]
+│   │   ├── fire.vert.glsl / fire.frag.glsl    [có, TV2]
+│   │   └── fire-front.vert.glsl / fire-front.frag.glsl [có, TV2]
 │   ├── interaction/IgnitionController.js     [có, TV4]
 │   ├── ui/Controls.js                        [có, TV4]
 │   └── debug/                                [có, TV4] DebugView và FixtureFlame
@@ -64,7 +66,7 @@ BurningPaperEffect_LTGCK/
 │   ├── singlefile.test.js                    [có] kiểm tra tham chiếu tài nguyên
 │   ├── scene-controller.test.js              [có] hàng đợi, reset, picking và thời gian
 │   ├── paperfire-integration.test.js         [có, TV4] model, hạt, mask, đèn và texture
-│   ├── fire-effect.test.js / fire-light.test.js  [có, TV2]
+│   ├── fire-effect.test.js / fire-front.test.js / fire-light.test.js [có, TV2]
 │   ├── smoke-effect.test.js / ember-effect.test.js  [có, TV3]
 │   ├── wind-field.test.js / particle-pool.test.js   [có, TV3]
 │   └── simulation.test.js                    [có, TV1] thuật toán thật
@@ -77,7 +79,9 @@ BurningPaperEffect_LTGCK/
 │   ├── report/starter-checks.md              [có] kết quả kiểm tra bộ khung
 │   ├── fixtures/paper-snapshot.v2.json        [có] đủ 7 phase
 │   ├── images/                               ảnh kết quả
+│   │   └── fire/                             [có thư mục] ảnh/video nghiệm thu TV2
 │   ├── report/README.md                      [có] phân chương
+│   ├── report/03-fire-and-materials.md        [có, TV2] lửa, vật liệu và shader
 │   ├── combustion-model.md                   [có, TV1]
 │   ├── parameters.md                         [có, TV1 tổng hợp]
 │   ├── particle-budgets.md                   [có, TV3]
