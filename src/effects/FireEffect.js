@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import { ParticlePool } from '../particles/ParticlePool.js';
 import { isMaterialPresent } from '../shared/paperRules.js';
+import { FireFront } from './FireFront.js';
 
 import vertexShader from '../shaders/fire.vert.glsl?raw';
 import fragmentShader from '../shaders/fire.frag.glsl?raw';
@@ -46,6 +47,12 @@ export class FireEffect {
 
         this.scene = scene;
 
+        // Continuous fire layer attached to active burning cells.
+        this.fireFront = new FireFront({
+            scene,
+            heightOffset: 0.002,
+        });
+
         const settings = {
             ...DEFAULT_PARAMETERS,
             ...parameters,
@@ -71,10 +78,15 @@ export class FireEffect {
         this.capacity = capacity;
         this.birthBudget = 0;
         this.droppedBirths = 0;
+        this.simTime = 0;
         this.disposed = false;
 
-        // Buffer dung de hien thi cac hat dang song.
+        // Anchor positions are indexed by ParticlePool slot.
+        // positions/drifts are compact GPU buffers indexed by draw instance.
+        this.anchorPositions = new Float32Array(capacity * 3);
         this.positions = new Float32Array(capacity * 3);
+        this.drifts = new Float32Array(capacity * 3);
+
         this.sizes = new Float32Array(capacity);
         this.alphas = new Float32Array(capacity);
         this.lives = new Float32Array(capacity);
@@ -83,76 +95,152 @@ export class FireEffect {
         this.flameSeeds = new Float32Array(capacity);
         this.visualSeeds = new Float32Array(capacity);
 
-        this.geometry = new THREE.BufferGeometry();
+        // Store source information for each fire particle.
+        this.particleCellIds = new Int32Array(capacity);
+        this.birthIntensities = new Float32Array(capacity);
+
+        // Three crossed planes for each fire particle.
+        this.geometry = new THREE.InstancedBufferGeometry();
+
+        const HALF = 0.5;
+        const COS60 = 0.5;
+        const SIN60 = 0.8660254;
+
+        const vertices = new Float32Array([
+            // Plane 1: angle 0 deg
+            -HALF, 0, 0,
+             HALF, 0, 0,
+             HALF, 1, 0,
+
+            -HALF, 0, 0,
+             HALF, 1, 0,
+            -HALF, 1, 0,
+
+            // Plane 2: angle 60 deg
+            -HALF * COS60, 0, -HALF * SIN60,
+             HALF * COS60, 0,  HALF * SIN60,
+             HALF * COS60, 1,  HALF * SIN60,
+
+            -HALF * COS60, 0, -HALF * SIN60,
+             HALF * COS60, 1,  HALF * SIN60,
+            -HALF * COS60, 1, -HALF * SIN60,
+
+            // Plane 3: angle 120 deg
+             HALF * COS60, 0, -HALF * SIN60,
+            -HALF * COS60, 0,  HALF * SIN60,
+            -HALF * COS60, 1,  HALF * SIN60,
+
+             HALF * COS60, 0, -HALF * SIN60,
+            -HALF * COS60, 1,  HALF * SIN60,
+             HALF * COS60, 1, -HALF * SIN60,
+        ]);
+
+        const uvs = new Float32Array([
+            // Plane 1
+            0, 0,
+            1, 0,
+            1, 1,
+
+            0, 0,
+            1, 1,
+            0, 1,
+
+            // Plane 2
+            0, 0,
+            1, 0,
+            1, 1,
+
+            0, 0,
+            1, 1,
+            0, 1,
+
+            // Plane 3
+            0, 0,
+            1, 0,
+            1, 1,
+
+            0, 0,
+            1, 1,
+            0, 1,
+        ]);
 
         this.geometry.setAttribute(
             'position',
-            new THREE.BufferAttribute(this.positions, 3)
+            new THREE.BufferAttribute(vertices, 3)
+        );
+
+        this.geometry.setAttribute(
+            'uv',
+            new THREE.BufferAttribute(uvs, 2)
+        );
+
+        // Per-particle instance attributes.
+        this.geometry.setAttribute(
+            'aCenter',
+            new THREE.InstancedBufferAttribute(this.positions, 3)
+                .setUsage(THREE.DynamicDrawUsage)
+        );
+
+        // Per-particle flame bending; the base remains anchored.
+        this.geometry.setAttribute(
+            'aDrift',
+            new THREE.InstancedBufferAttribute(this.drifts, 3)
                 .setUsage(THREE.DynamicDrawUsage)
         );
 
         this.geometry.setAttribute(
             'aSize',
-            new THREE.BufferAttribute(this.sizes, 1)
+            new THREE.InstancedBufferAttribute(this.sizes, 1)
                 .setUsage(THREE.DynamicDrawUsage)
         );
 
         this.geometry.setAttribute(
             'aAlpha',
-            new THREE.BufferAttribute(this.alphas, 1)
+            new THREE.InstancedBufferAttribute(this.alphas, 1)
                 .setUsage(THREE.DynamicDrawUsage)
         );
 
         this.geometry.setAttribute(
             'aLife',
-            new THREE.BufferAttribute(this.lives, 1)
+            new THREE.InstancedBufferAttribute(this.lives, 1)
                 .setUsage(THREE.DynamicDrawUsage)
         );
 
         this.geometry.setAttribute(
-    'aSeed',
-    new THREE.BufferAttribute(this.visualSeeds, 1)
-        .setUsage(THREE.DynamicDrawUsage)
+            'aSeed',
+            new THREE.InstancedBufferAttribute(this.visualSeeds, 1)
+                .setUsage(THREE.DynamicDrawUsage)
         );
 
-        this.geometry.setDrawRange(0, 0);
+        this.geometry.instanceCount = 0;
 
         this.material = new THREE.ShaderMaterial({
             vertexShader,
             fragmentShader,
-
             uniforms: {
-                uViewportHeight: { value: 720 },
+                uTime: { value: 0 },
             },
-
             transparent: true,
             depthTest: true,
             depthWrite: false,
-
+            side: THREE.DoubleSide,
             blending: THREE.AdditiveBlending,
+            forceSinglePass: true,
         });
 
-        this.points = new THREE.Points(
+        // Create crossed-plane flame mesh.
+        this.points = new THREE.Mesh(
             this.geometry,
             this.material
         );
 
         this.points.frustumCulled = false;
 
-        const viewportSize = new THREE.Vector2();
+    this.scene.add(this.points);
 
-        this.points.onBeforeRender = (renderer) => {
-            renderer.getDrawingBufferSize(viewportSize);
+    this.reset({ seed });
 
-            this.material.uniforms
-                .uViewportHeight.value = viewportSize.y;
-        };
-
-        this.scene.add(this.points);
-
-        this.reset({ seed });
     }
-
     // PRNG rieng cho he lua.
     _random() {
         this.randomState =
@@ -246,6 +334,15 @@ export class FireEffect {
         const a = this.pool.arrays;
         const p = this.parameters;
 
+        const intensity = THREE.MathUtils.clamp(
+    source.fireIntensity,
+    0,
+    1
+);
+
+        this.particleCellIds[id] = source.cellId;
+        this.birthIntensities[id] = intensity;
+
         const cellWidth =
             snapshot.surface.length /
             snapshot.surface.cols;
@@ -279,13 +376,26 @@ export class FireEffect {
             offsetZ +
             source.normal.z * p.normalOffset;
 
+        // Store the fixed flame base by pool slot. GPU buffers are packed later in sync().
+        const anchorOffset = id * 3;
+        this.anchorPositions[anchorOffset] = a.x[id];
+        this.anchorPositions[anchorOffset + 1] = a.y[id];
+        this.anchorPositions[anchorOffset + 2] = a.z[id];
+
         a.vx[id] = this._randomRange(
             -p.lateralSpeed,
             p.lateralSpeed
         );
 
+            const riseFactor = THREE.MathUtils.lerp(
+            0.45,
+            1.0,
+            intensity
+        );
+
         a.vy[id] =
             p.riseSpeed *
+            riseFactor *
             this._randomRange(0.8, 1.2);
 
         a.vz[id] = this._randomRange(
@@ -300,9 +410,16 @@ export class FireEffect {
             p.lifetimeMax
         );
 
+        const sizeFactor = THREE.MathUtils.lerp(
+            0.55,
+            1.0,
+            intensity
+        );
+
         a.size[id] =
             p.initialSize *
-            this._randomRange(0.75, 1.25);
+            sizeFactor *
+            this._randomRange(0.88, 1.12);
 
         a.alpha[id] = 1;
         // Deterministic visual variation without consuming PRNG.
@@ -385,7 +502,12 @@ export class FireEffect {
 
         if (dt === 0) return;
 
-        // Sinh truoc, cap nhat sau.
+        this.simTime = context.simTime;
+
+        // Update continuous fire front from the current snapshot.
+        this.fireFront.update(context);
+
+// Preserve existing particle emission.
         this._emit(dt, context);
 
         const a = this.pool.arrays;
@@ -424,92 +546,111 @@ export class FireEffect {
             a.vz[id] +=
                 (wind.z - a.vz[id]) * response;
 
-            // Gentle flame turbulence based on simulation age.
-    const phase = this.flameSeeds[id] * Math.PI * 2;
+            // Gentle, lower-frequency turbulence based on simulation age.
+            const phase = this.flameSeeds[id] * Math.PI * 2;
+            const swayX = Math.sin(
+                a.age[id] * 8.0 + phase
+            ) * p.lateralSpeed * 0.25;
+            const swayZ = Math.cos(
+                a.age[id] * 6.5 + phase * 0.8
+            ) * p.lateralSpeed * 0.25;
 
-    const swayX = Math.sin(
-      a.age[id] * 19 + phase
-    ) * p.lateralSpeed * 0.45;
+            // Keep the shared wind response.
+            a.x[id] += (a.vx[id] + swayX) * dt;
+            a.y[id] += a.vy[id] * dt;
+            a.z[id] += (a.vz[id] + swayZ) * dt;
 
-    const swayZ = Math.cos(
-    a.age[id] * 15 + phase
-    ) * p.lateralSpeed * 0.45;
-
-// Keep the shared wind response.
-    a.x[id] += (a.vx[id] + swayX) * dt;
-    a.y[id] += a.vy[id] * dt;
-    a.z[id] += (a.vz[id] + swayZ) * dt;
-
-// Smooth fade-out.
-    a.alpha[id] = 1 - life * life;
+            // Smooth fade-out.
+            a.alpha[id] = 1 - life * life;
         });
     }
 
-    // Chi dong bo du lieu sang GPU.
+    // Pack live pool slots into compact GPU instance buffers.
+    // sync never advances simulation time or particle age.
     sync(alpha = 0) {
-    if (this.disposed) return;
+        if (this.disposed) return;
 
-    if (
-        !Number.isFinite(alpha) ||
-        alpha < 0 ||
-        alpha >= 1
-    ) {
-        throw new RangeError(
-            'alpha must be in [0, 1)'
-        );
-    }
+        if (
+            !Number.isFinite(alpha) ||
+            alpha < 0 ||
+            alpha >= 1
+        ) {
+            throw new RangeError(
+                'alpha must be in [0, 1)'
+            );
+        }
 
-    const a = this.pool.arrays;
-
-        let index = 0;
+        const a = this.pool.arrays;
+        let instanceIndex = 0;
 
         this.pool.forEachAlive(id => {
-            const offset = index * 3;
+            const poolOffset = id * 3;
+            const gpuOffset = instanceIndex * 3;
 
             const life = Math.min(
                 1,
                 a.age[id] / a.lifetime[id]
             );
 
-            this.positions[offset] = a.x[id];
-            this.positions[offset + 1] = a.y[id];
-            this.positions[offset + 2] = a.z[id];
+            // Read the anchor by pool slot, then pack it by draw-instance index.
+            const anchorX = this.anchorPositions[poolOffset];
+            const anchorY = this.anchorPositions[poolOffset + 1];
+            const anchorZ = this.anchorPositions[poolOffset + 2];
+
+            this.positions[gpuOffset] = anchorX;
+            this.positions[gpuOffset + 1] = anchorY;
+            this.positions[gpuOffset + 2] = anchorZ;
+
+            // Movement bends the upper flame; its base remains attached to paper.
+            const lateralLimit = a.size[id] * 1.15;
+            const verticalLimit = a.size[id] * 0.85;
+
+            this.drifts[gpuOffset] = THREE.MathUtils.clamp(
+                a.x[id] - anchorX,
+                -lateralLimit,
+                lateralLimit
+            );
+
+            this.drifts[gpuOffset + 1] = THREE.MathUtils.clamp(
+                a.y[id] - anchorY,
+                0,
+                verticalLimit
+            );
+
+            this.drifts[gpuOffset + 2] = THREE.MathUtils.clamp(
+                a.z[id] - anchorZ,
+                -lateralLimit,
+                lateralLimit
+            );
 
             // Grow quickly, then shrink toward the end of life.
-    const growth = Math.min(1, life / 0.15);
+            const growth = Math.min(1, life / 0.15);
+            const sizeFactor =
+                (0.65 + 0.35 * growth) *
+                (1 - life * 0.55);
 
-    const sizeFactor =
-         (0.65 + 0.35 * growth) *
-         (1 - life * 0.55);
+            this.sizes[instanceIndex] = a.size[id] * sizeFactor;
+            this.alphas[instanceIndex] = a.alpha[id];
+            this.lives[instanceIndex] = life;
+            this.visualSeeds[instanceIndex] = this.flameSeeds[id];
 
-    this.sizes[index] =
-          a.size[id] * sizeFactor;
-
-    this.alphas[index] = a.alpha[id];
-    this.lives[index] = life;
-
-    this.visualSeeds[index] =
-    this.flameSeeds[id];
-
-            index++;
+            instanceIndex++;
         });
 
-        this.geometry.attributes
-            .position.needsUpdate = true;
+        for (const name of [
+            'aCenter',
+            'aDrift',
+            'aSize',
+            'aAlpha',
+            'aLife',
+            'aSeed',
+        ]) {
+            this.geometry.attributes[name].needsUpdate = true;
+        }
 
-        this.geometry.attributes
-            .aSize.needsUpdate = true;
-
-        this.geometry.attributes
-            .aAlpha.needsUpdate = true;
-
-        this.geometry.attributes
-            .aLife.needsUpdate = true;
-
-        this.geometry.attributes
-            .aSeed.needsUpdate = true;    
-
-        this.geometry.setDrawRange(0, index);
+        this.geometry.instanceCount = instanceIndex;
+        this.material.uniforms.uTime.value = this.simTime;
+        this.fireFront.sync();
     }
 
     getStats() {
@@ -543,12 +684,20 @@ export class FireEffect {
 
         this.birthBudget = 0;
         this.droppedBirths = 0;
+        this.simTime = 0;
 
+        this.anchorPositions.fill(0);
         this.positions.fill(0);
         this.sizes.fill(0);
+        this.drifts.fill(0);
         this.alphas.fill(0);
         this.lives.fill(0);
+        this.flameSeeds.fill(0);
+        this.visualSeeds.fill(0);
+        this.particleCellIds.fill(-1);
+        this.birthIntensities.fill(0);
 
+        this.fireFront.reset();
         this.sync(0);
     }
 
@@ -560,6 +709,10 @@ export class FireEffect {
         this.geometry.dispose();
         this.material.dispose();
 
+// Release the continuous fire layer.
+        this.fireFront.dispose();
+
+// Preserve the existing particle pool lifecycle.
         this.pool.reset();
 
         this.disposed = true;
