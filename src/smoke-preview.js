@@ -49,7 +49,10 @@ try {
   let burning = true;
   document.querySelector('#fire').addEventListener('click', event => {
     burning = !burning;
-    for (const cell of cells) if (cell.smokeIntensity > 0) cell.fireIntensity = burning ? 1 : 0;
+    for (const cell of cells) if (cell.smokeIntensity > 0) {
+      cell.fireIntensity = burning ? 1 : 0;
+      cell.phase = burning ? 'flaming' : 'smoldering';
+    }
     event.target.textContent = burning ? 'Tắt lửa' : 'Bật lửa';
   });
   document.querySelector('#wind').addEventListener('input', event => {

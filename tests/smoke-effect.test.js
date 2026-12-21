@@ -279,13 +279,50 @@ test('opacity xuất hiện mềm, giữ giữa vòng đời rồi tan; fade-in 
   step(0.009, []);
   const plateauAlpha = a.alpha[0];
   assert.ok(plateauAlpha > newbornAlpha);
-  assert.ok(Math.abs(plateauAlpha - 0.2) < 1e-7);
+  assert.ok(plateauAlpha >= 0.16 - 1e-7 && plateauAlpha <= 0.2 + 1e-7);
   step(0.49, []);
   assert.ok(Math.abs(a.alpha[0] - plateauAlpha) < 1e-7);
   step(0.25, []);
   assert.ok(a.alpha[0] > 0 && a.alpha[0] < plateauAlpha);
   step(0.3, []);
   assert.equal(effect.getStats().alive, 0);
+  effect.dispose();
+});
+
+test('mỗi hạt có tốc độ bay lên và độ đậm lệch nhẹ', () => {
+  const { effect, step } = setup({ capacity: 32, parameters: { maxRatePerM2: 20000 } });
+  step(0.1);
+  const speeds = [];
+  const alphas = [];
+  effect.pool.forEachAlive(id => {
+    speeds.push(effect.pool.arrays.vy[id]);
+    alphas.push(effect.pool.arrays.alpha[id]);
+  });
+  assert.equal(speeds.length, 20);
+  assert.ok(speeds.every(speed => speed >= effect.parameters.riseSpeed * 0.9 - 1e-7
+    && speed <= effect.parameters.riseSpeed * 1.1 + 1e-7));
+  assert.ok(alphas.every(alpha => alpha >= effect.parameters.opacity * 0.8 - 1e-7
+    && alpha <= effect.parameters.opacity + 1e-7));
+  assert.ok(new Set(speeds).size > 1);
+  assert.ok(new Set(alphas).size > 1);
+  effect.dispose();
+});
+
+test('khói âm ỉ bay chậm hơn, giữ kiểu nguồn lúc sinh và không đổi độ đậm', () => {
+  const { effect, snapshot, step } = setup();
+  step(0.1);
+  const flamingSpeed = effect.pool.arrays.vy[0];
+  snapshot.cells[0].phase = 'smoldering';
+  snapshot.cells[0].fireIntensity = 0;
+  step(0.1);
+  const smolderingSpeed = effect.pool.arrays.vy[1];
+  assert.equal(effect.getStats().alive, 2);
+  assert.ok(flamingSpeed >= effect.parameters.riseSpeed * 0.9 - 1e-7);
+  assert.ok(smolderingSpeed <= effect.parameters.riseSpeed * 0.88 + 1e-7);
+  assert.ok(smolderingSpeed < flamingSpeed);
+  assert.equal(effect.pool.arrays.vy[0], flamingSpeed);
+  assert.ok(effect.pool.arrays.alpha[0] <= effect.parameters.opacity + 1e-7);
+  assert.ok(effect.pool.arrays.alpha[1] <= effect.parameters.opacity + 1e-7);
   effect.dispose();
 });
 

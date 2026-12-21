@@ -73,6 +73,9 @@ export class SmokeEffect {
     }
     this.parameters = Object.freeze(settings);
     this.pool = new ParticlePool(capacity);
+    this._riseScale = new Float32Array(capacity);
+    this._opacityScale = new Float32Array(capacity);
+    this._smoldering = new Uint8Array(capacity);
     this.emitter = new ParticleEmitter({ field: 'smokeIntensity', salt: 0x736d6f6b, seed });
     this.geometry = new THREE.InstancedBufferGeometry();
     this.geometry.setAttribute('position', new THREE.Float32BufferAttribute([
@@ -106,10 +109,13 @@ export class SmokeEffect {
     const p = this.parameters;
     const a = this.pool.arrays;
     this.emitter.emit(dt, { snapshot, sources, surface, available: this.pool.capacity - this.pool.aliveCount,
-      maxRatePerM2: p.maxRatePerM2, normalOffset: p.normalOffset }, (position, random) => {
+      maxRatePerM2: p.maxRatePerM2, normalOffset: p.normalOffset }, (position, random, cell) => {
       const id = this.pool.acquire();
       a.x[id] = position.x; a.y[id] = position.y; a.z[id] = position.z;
-      a.vy[id] = p.riseSpeed;
+      this._riseScale[id] = 0.9 + 0.2 * random();
+      this._opacityScale[id] = 0.8 + 0.2 * random();
+      this._smoldering[id] = cell.phase === 'smoldering' ? 1 : 0;
+      a.vy[id] = p.riseSpeed * this._riseScale[id] * (this._smoldering[id] ? 0.8 : 1);
       a.lifetime[id] = p.lifetimeMin + random() * (p.lifetimeMax - p.lifetimeMin);
       a.size[id] = p.initialSize * (0.72 + 0.28 * random());
       a.alpha[id] = 0; // Fade-in bắt đầu trong step; alpha=0 lúc sinh không có nghĩa hạt đã hết đời.
@@ -121,20 +127,23 @@ export class SmokeEffect {
       const velocity = wind.sample({ x: a.x[id], y: a.y[id], z: a.z[id] }, simTime);
       // Trường xoáy trơn dùng chung cho hạt lân cận, không random kick mỗi frame.
       // Mạnh dần khi rời gốc để nguồn giữ liền, nhưng không đổi rate phát hạt.
-      const eddyStrength = p.turbulenceStrength * smoothstep(0, 1.8, a.age[id]);
+      const eddyStrength = p.turbulenceStrength * (this._smoldering[id] ? 0.5 : 1)
+        * smoothstep(0, 1.8, a.age[id]);
       const phaseX = a.x[id] * (2 * Math.PI / 0.15) + simTime * 0.7 + this._flowPhase;
       const phaseZ = a.z[id] * (2 * Math.PI / 0.15) - simTime * 0.5 - this._flowPhase;
       const eddyX = eddyStrength * Math.sin(phaseX) * Math.cos(phaseZ);
       const eddyZ = -eddyStrength * Math.cos(phaseX) * Math.sin(phaseZ);
       a.vx[id] += (velocity.x + eddyX - a.vx[id]) * follow;
       a.vz[id] += (velocity.z + eddyZ - a.vz[id]) * follow;
-      a.vy[id] = p.riseSpeed + velocity.y * follow;
+      a.vy[id] = p.riseSpeed * this._riseScale[id] * (this._smoldering[id] ? 0.8 : 1)
+        + velocity.y * follow;
       a.x[id] += a.vx[id] * dt;
       a.y[id] += a.vy[id] * dt;
       a.z[id] += a.vz[id] * dt;
       a.size[id] += p.growthRate * dt;
       const life = a.age[id] / a.lifetime[id];
-      a.alpha[id] = p.opacity * smoothstep(0, 0.01, life) * (1 - smoothstep(0.55, 1, life));
+      a.alpha[id] = p.opacity * this._opacityScale[id]
+        * smoothstep(0, 0.01, life) * (1 - smoothstep(0.55, 1, life));
     });
   }
 
@@ -168,6 +177,9 @@ export class SmokeEffect {
     this.emitter.reset({ seed });
     this._seed = seed;
     this._flowPhase = (Math.imul(seed ^ 0x736d6f6b, 0x9e3779b1) >>> 0) / 0x100000000 * 2 * Math.PI;
+    this._riseScale.fill(0);
+    this._opacityScale.fill(0);
+    this._smoldering.fill(0);
     this.pool.reset();
     this.geometry.instanceCount = 0;
   }
