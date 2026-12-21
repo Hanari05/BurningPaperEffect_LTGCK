@@ -129,7 +129,8 @@ export class EmberEffect {
   }
 
   getStats() {
-    return { alive: this.pool.aliveCount, capacity: this.pool.capacity, droppedBirths: this.emitter.droppedBirths };
+    return { alive: this.pool.aliveCount, capacity: this.pool.capacity,
+      droppedBirths: this.emitter.droppedBirths, missedSamples: this.emitter.missedSamples };
   }
 
   reset({ seed = this._seed } = {}) {

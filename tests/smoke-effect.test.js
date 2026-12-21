@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { SmokeEffect } from '../src/effects/SmokeEffect.js';
 import { PaperSurface } from '../src/scene/PaperSurface.js';
 import { WindField } from '../src/environment/WindField.js';
+import { SimulationClock } from '../src/core/SimulationClock.js';
 
 function setup({ capacity = 16, parameters = {}, seed = 42, cols = 4, rows = 2 } = {}) {
   const scene = new THREE.Scene();
@@ -17,9 +18,10 @@ function setup({ capacity = 16, parameters = {}, seed = 42, cols = 4, rows = 2 }
   const wind = new WindField({ speed: 0 });
   const effect = new SmokeEffect({ scene, capacity, seed, parameters: {
     maxRatePerM2: 1000, lifetimeMin: 10, lifetimeMax: 10, ...parameters } });
-  function step(dt, sources = mapping.createSources(snapshot), field = wind) {
+  function step(dt, sources = mapping.createSources(snapshot), field = wind, emissionSurface) {
     snapshot.simTime += dt;
-    effect.step(dt, { simTime: snapshot.simTime, snapshot, sources, wind: field });
+    effect.step(dt, { simTime: snapshot.simTime, snapshot, sources, wind: field,
+      surface: emissionSurface });
   }
   return { scene, snapshot, mapping, effect, step };
 }
@@ -112,11 +114,72 @@ test('nguồn mất vẫn nâng, bám gió, nở, tan và thu hồi hạt hết 
 test('đầy capacity bỏ births, không giữ backlog để xả khi có chỗ trống', () => {
   const { effect, step } = setup({ capacity: 1 });
   step(0.5); // 5 births, chỉ giữ 1.
-  assert.deepEqual(effect.getStats(), { alive: 1, capacity: 1, droppedBirths: 4 });
+  assert.deepEqual(effect.getStats(), { alive: 1, capacity: 1, droppedBirths: 4, missedSamples: 0 });
   effect.pool.release(0);
   step(0.01); // Chỉ tích lũy .1 birth, không xả 4 births đã bỏ.
-  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 1, droppedBirths: 4 });
+  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 1, droppedBirths: 4, missedSamples: 0 });
   effect.dispose();
+});
+
+test('điểm sinh trên giấy cong: null được đếm riêng, reset xóa cả hai bộ đếm', () => {
+  const { effect, step } = setup({ capacity: 1, parameters: {
+    maxRatePerM2: 1000, riseSpeed: 0, turbulenceStrength: 0,
+  } });
+  const missingSurface = { sampleEmission: () => null };
+  step(0.2, undefined, undefined, missingSurface);
+  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 1,
+    droppedBirths: 1, missedSamples: 1 });
+  effect.reset();
+  const curvedSurface = { sampleEmission: () => ({
+    position: { x: 0.01, y: 0.08, z: -0.02 }, normal: { x: 0, y: 1, z: 0 },
+  }) };
+  step(0.1, undefined, undefined, curvedSurface);
+  assert.deepEqual(effect.getStats(), { alive: 1, capacity: 1,
+    droppedBirths: 0, missedSamples: 0 });
+  assert.ok(Math.abs(effect.pool.arrays.y[0] - 0.081) < 1e-7);
+  effect.reset();
+  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 1,
+    droppedBirths: 0, missedSamples: 0 });
+  effect.dispose();
+});
+
+test('gió 0 giữ gốc gần thẳng; gió bốn hướng vẫn kéo khói đúng trục', () => {
+  for (const angleDeg of [null, 0, 90, 180, 270]) {
+    const { effect, step } = setup({ capacity: 1, parameters: {
+      maxRatePerM2: 1000, lifetimeMin: 5.5, lifetimeMax: 5.5,
+    } });
+    const wind = new WindField({ speed: angleDeg === null ? 0 : 0.05,
+      angleDeg: angleDeg ?? 0 });
+    step(0.1, undefined, wind);
+    const a = effect.pool.arrays;
+    const start = { x: a.x[0], y: a.y[0], z: a.z[0] };
+    for (let i = 0; i < 30; i++) step(1 / 60, [], wind);
+    const dx = a.x[0] - start.x;
+    const dz = a.z[0] - start.z;
+    assert.ok(a.y[0] > start.y);
+    if (angleDeg === null) assert.ok(Math.hypot(dx, dz) < 0.002);
+    if (angleDeg === 0) assert.ok(dx > 0.003);
+    if (angleDeg === 90) assert.ok(dz > 0.003);
+    if (angleDeg === 180) assert.ok(dx < -0.003);
+    if (angleDeg === 270) assert.ok(dz < -0.003);
+    effect.dispose();
+  }
+});
+
+test('nguồn khói tắt thì hạt tan theo giờ mô phỏng ở 0.25x và 4x', () => {
+  for (const timeScale of [0.25, 4]) {
+    const { effect, step } = setup({ capacity: 2, parameters: {
+      maxRatePerM2: 1000, lifetimeMin: 5.5, lifetimeMax: 5.5,
+    } });
+    const clock = new SimulationClock();
+    clock.advance(0.1, {}, dt => step(dt));
+    assert.equal(effect.getStats().alive, 1);
+    while (clock.simTime < 5.6) {
+      clock.advance(1 / 60, { timeScale }, dt => step(dt, []));
+    }
+    assert.equal(effect.getStats().alive, 0);
+    effect.dispose();
+  }
 });
 
 test('sync chỉ tải instance buffers, không tăng tuổi/sinh hạt; reset xóa instance count', () => {
@@ -142,7 +205,7 @@ test('sync chỉ tải instance buffers, không tăng tuổi/sinh hạt; reset x
   assert.equal(effect.material.uniforms.maxStretch.value, effect.parameters.maxStretch);
   assert.equal(effect.material.uniforms.stretchTime.value, effect.parameters.stretchTime);
   effect.reset();
-  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 16, droppedBirths: 0 });
+  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 16, droppedBirths: 0, missedSamples: 0 });
   assert.equal(effect.geometry.instanceCount, 0);
   assert.equal(scene.children.length, 1);
   effect.dispose();

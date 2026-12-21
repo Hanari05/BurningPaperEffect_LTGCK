@@ -20,9 +20,10 @@ function setup({ capacity = 32, seed = 42, cols = 4, rows = 2, parameters = {} }
     launchSpeed: 0, lateralSpeed: 0, gravity: 0, ...parameters,
   } });
   const calm = new WindField({ speed: 0 });
-  function step(dt, sources = mapping.createSources(snapshot), wind = calm) {
+  function step(dt, sources = mapping.createSources(snapshot), wind = calm, emissionSurface) {
     snapshot.simTime += dt;
-    effect.step(dt, { snapshot, simTime: snapshot.simTime, sources, wind });
+    effect.step(dt, { snapshot, simTime: snapshot.simTime, sources, wind,
+      surface: emissionSurface });
   }
   return { scene, snapshot, mapping, effect, step };
 }
@@ -104,13 +105,31 @@ test('tàn đi dưới nền được thu hồi, không nảy hoặc tích tro',
   effect.dispose();
 });
 
+test('tàn dùng điểm sinh giấy cong và đếm riêng lượt thiếu điểm hợp lệ', () => {
+  const { effect, step } = setup({ capacity: 1, parameters: { maxRatePerM2: 1000 } });
+  step(0.2, undefined, undefined, { sampleEmission: () => null });
+  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 1,
+    droppedBirths: 1, missedSamples: 1 });
+  effect.reset();
+  step(0.1, undefined, undefined, { sampleEmission: () => ({
+    position: { x: 0.01, y: 0.08, z: -0.02 }, normal: { x: 0, y: 1, z: 0 },
+  }) });
+  assert.deepEqual(effect.getStats(), { alive: 1, capacity: 1,
+    droppedBirths: 0, missedSamples: 0 });
+  assert.ok(Math.abs(effect.pool.arrays.y[0] - 0.081) < 1e-7);
+  effect.reset();
+  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 1,
+    droppedBirths: 0, missedSamples: 0 });
+  effect.dispose();
+});
+
 test('capacity đầy bỏ births, không xả backlog khi có chỗ trống', () => {
   const { effect, step } = setup({ capacity: 1 });
   step(0.5);
-  assert.deepEqual(effect.getStats(), { alive: 1, capacity: 1, droppedBirths: 4 });
+  assert.deepEqual(effect.getStats(), { alive: 1, capacity: 1, droppedBirths: 4, missedSamples: 0 });
   effect.pool.release(0);
   step(0.01);
-  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 1, droppedBirths: 4 });
+  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 1, droppedBirths: 4, missedSamples: 0 });
   effect.dispose();
 });
 
@@ -134,7 +153,7 @@ test('sync giữ buffer, không chạy thời gian; heat giảm theo tuổi và 
   assert.ok(attributes.particleHeat.getX(0) < heat);
   effect.reset();
   assert.equal(effect.geometry.drawRange.count, 0);
-  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 32, droppedBirths: 0 });
+  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 32, droppedBirths: 0, missedSamples: 0 });
   effect.dispose();
 });
 

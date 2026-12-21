@@ -7,7 +7,7 @@ export const DEFAULT_SMOKE_PARAMETERS = Object.freeze({
   maxRatePerM2: 2500, lifetimeMin: 3.2, lifetimeMax: 4.8,
   riseSpeed: 0.025, windResponse: 2, initialSize: 0.01,
   growthRate: 0.006, opacity: 0.1, normalOffset: 0.001,
-  stretchTime: 0.5, maxStretch: 3, turbulenceStrength: 0.008,
+  stretchTime: 0.5, maxStretch: 3, turbulenceStrength: 0.004,
 });
 
 // Chuỗi GLSL giữ module import được bằng Node để kiểm thử không cần loader.
@@ -121,7 +121,7 @@ export class SmokeEffect {
       const velocity = wind.sample({ x: a.x[id], y: a.y[id], z: a.z[id] }, simTime);
       // Trường xoáy trơn dùng chung cho hạt lân cận, không random kick mỗi frame.
       // Mạnh dần khi rời gốc để nguồn giữ liền, nhưng không đổi rate phát hạt.
-      const eddyStrength = p.turbulenceStrength * smoothstep(0, 0.3, a.age[id]);
+      const eddyStrength = p.turbulenceStrength * smoothstep(0, 1.8, a.age[id]);
       const phaseX = a.x[id] * (2 * Math.PI / 0.15) + simTime * 0.7 + this._flowPhase;
       const phaseZ = a.z[id] * (2 * Math.PI / 0.15) - simTime * 0.5 - this._flowPhase;
       const eddyX = eddyStrength * Math.sin(phaseX) * Math.cos(phaseZ);
@@ -159,7 +159,8 @@ export class SmokeEffect {
   }
 
   getStats() {
-    return { alive: this.pool.aliveCount, capacity: this.pool.capacity, droppedBirths: this.emitter.droppedBirths };
+    return { alive: this.pool.aliveCount, capacity: this.pool.capacity,
+      droppedBirths: this.emitter.droppedBirths, missedSamples: this.emitter.missedSamples };
   }
 
   reset({ seed = this._seed } = {}) {
