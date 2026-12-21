@@ -12,6 +12,7 @@ test('mặc định dùng cấu hình chung; bốn hướng là nơi gió thổi
   const defaults = new WindField();
   assert.deepEqual(defaults.sample(origin, 0), new WindField({ ...DEFAULT_WIND,
     seed: DEFAULT_RUNTIME.seed }).sample(origin, 0));
+  assert.deepEqual(defaults.sample(origin, 0), { x: 0, y: 0, z: 0 });
   for (const [angleDeg, x, z] of [[0, 0.2, 0], [90, 0, 0.2], [180, -0.2, 0], [270, 0, -0.2]]) {
     close(new WindField({ speed: 0.2, angleDeg }).sample(origin, 0), { x, y: 0, z });
   }

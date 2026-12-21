@@ -41,7 +41,7 @@ if (Math.abs(initialSnapshot.simTime) > 1e-6) {
 let seed = initialSnapshot.seed;
 const surface = new PaperSurface(initialSnapshot.surface);
 const clock = new SimulationClock();
-const wind = new WindField({ speed: 0.05, angleDeg: 0, gustStrength: 0, seed });
+const wind = new WindField({ speed: 0, angleDeg: 0, gustStrength: 0, seed });
 const smoke = new SmokeEffect({
   scene, seed, capacity: 1024,
   parameters: {
@@ -119,7 +119,7 @@ FireEffect và FireLight đã được ghép vào cảnh chính.
 
 Nhánh `feat/paper-controller` của Hân đã có `src/core/createParticleEffects.js`, `src/config/qualityPresets.js` và `SceneController`. Trong `SceneController.frame()`, mô hình chạy trước, `PaperSurface.createSources(snapshot)` tạo nguồn mới trong mỗi substep, rồi cả lửa và khói nhận cùng `context`. Giữ trình tự này. Không tạo RAF, đồng hồ hoặc danh sách nguồn riêng cho khói; `Object.values(this.effects)` đã gọi `step()` và `sync()` cho cả ba effect.
 
-`SmokeEffect.step()` dùng smokeIntensity độc lập với lửa. Khi giấy âm ỉ, khói vẫn sinh nếu ô còn vật liệu và smokeIntensity > 0. Truyền surface trong context để cả ba hệ dùng sampleEmission. Khói mới tăng độ xoáy chậm trong 1,8 s đầu và dùng biên độ xoáy mặc định 0,004 m/s; giữ `riseSpeed = 0.024` m/s do factory truyền cho đến khi kiểm tra hình ảnh trên cảnh chung. Trước khi đánh giá khói nghiêng, đặt gió và giật về 0 rồi reset: cảnh mở mặc định với gió 0,05 m/s, còn hạt cũ giữ vận tốc đã nhận trước đó.
+`SmokeEffect.step()` dùng smokeIntensity độc lập với lửa. Khi giấy âm ỉ, khói vẫn sinh nếu ô còn vật liệu và smokeIntensity > 0. Truyền surface trong context để cả ba hệ dùng sampleEmission. Khói mới tăng độ xoáy chậm trong 1,8 s đầu và dùng biên độ xoáy mặc định 0,004 m/s; giữ `riseSpeed = 0.024` m/s do factory truyền cho đến khi kiểm tra hình ảnh trên cảnh chung. Cảnh nay khởi động với gió 0 m/s. Khi đánh giá khói nghiêng sau khi đã bật gió, đưa gió và giật về 0 rồi reset để bỏ vận tốc đã nhận của hạt cũ.
 
 Cấu hình C trong createParticleEffects.js dùng bộ thông số ở mục 2. Các mức Low, Balanced và High có smokeRate lần lượt 8.000, 16.000 và 24.000, capacity 512, 1.024 và 1.536.
 
