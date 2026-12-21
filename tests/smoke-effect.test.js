@@ -269,18 +269,18 @@ test('từ chối dt/time/seed/tham số sai trước khi thay trạng thái', (
 
 test('opacity xuất hiện mềm, giữ giữa vòng đời rồi tan; fade-in không thu hồi hạt mới', () => {
   const { effect, step } = setup({ parameters: {
-    maxRatePerM2: 10000, lifetimeMin: 1, lifetimeMax: 1, opacity: 0.2,
+    maxRatePerM2: 100000, lifetimeMin: 1, lifetimeMax: 1, opacity: 0.2,
   } });
-  step(0.01);
+  step(0.001);
   const a = effect.pool.arrays;
   const newbornAlpha = a.alpha[0];
   assert.equal(effect.getStats().alive, 1);
   assert.ok(newbornAlpha > 0 && newbornAlpha < 0.02);
-  step(0.09, []);
+  step(0.009, []);
   const plateauAlpha = a.alpha[0];
   assert.ok(plateauAlpha > newbornAlpha);
   assert.ok(Math.abs(plateauAlpha - 0.2) < 1e-7);
-  step(0.4, []);
+  step(0.49, []);
   assert.ok(Math.abs(a.alpha[0] - plateauAlpha) < 1e-7);
   step(0.25, []);
   assert.ok(a.alpha[0] > 0 && a.alpha[0] < plateauAlpha);

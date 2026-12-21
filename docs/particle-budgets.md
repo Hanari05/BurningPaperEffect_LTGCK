@@ -51,7 +51,7 @@ Các tham số không truyền trong `parameters` giữ mặc định của effe
 
 Khói dùng một quad hai tam giác cho mỗi instance. Kích thước lúc sinh thay đổi từ 72% đến 100% `initialSize`, sau đó tăng theo `growthRate*age`; sự khác biệt này giúp các hạt chồng thành làn thay vì thành các đĩa giống hệt nhau. `stretchTime` mặc định là 0.5 s để kéo hình theo vận tốc chiếu lên camera; chiều dài vẫn không vượt `maxStretch` lần kích thước nền. Với preset cũ, gần cuối tuổi thọ lớn nhất, kích thước nền tối đa xấp xỉ 0.086 m, chiều dài tối đa xấp xỉ 0.258 m. Đây là giới hạn hình vẽ, không phải phần vật liệu bị mất hoặc chiều dài dây nối các nguồn.
 
-Alpha xuất hiện mềm trong 8% đầu tuổi thọ, giữ mức đỉnh đến 55%, sau đó tan dần. Billboard chồng lớp tạo cảm giác làn khói; màu/alpha không phải mật độ vật lý. Quad rộng hoặc nhiều lớp làm tăng số fragment phải xử lý, dù số draw calls không đổi.
+Alpha xuất hiện mềm trong 1% đầu tuổi thọ, giữ mức đỉnh đến 55%, sau đó tan dần. Fade-in ngắn giúp hạt đầu tiên dễ thấy sớm hơn khi lửa mới bén; nó không đổi số hạt hoặc thời điểm hạt được phát. Billboard chồng lớp tạo cảm giác làn khói; màu/alpha không phải mật độ vật lý. Quad rộng hoặc nhiều lớp làm tăng số fragment phải xử lý, dù số draw calls không đổi.
 
 Ở bản `feat/particle-final`, xoáy tăng dần trong 1,8 s đầu thay vì 0,3 s và biên độ mặc định giảm từ 0,008 xuống 0,004 m/s. Phép đo Node với một nguồn cố định, seed 2026, gió 0, tuổi hạt 5,5 s và 5 s bước mô phỏng cho thấy hạt lệch ngang khoảng 0,011 m so với 0,023 m ở cấu hình cũ, trong khi cùng bay lên khoảng 0,125 m. Đây là phép đo chuyển động hạt, không phải kết quả đánh giá hình ảnh/FPS trên GPU. Nguồn cháy lan dịch chuyển theo thời gian có thể làm khói cũ nhìn lệch khỏi nguồn mới dù hạt gần gốc bốc lên gần thẳng.
 

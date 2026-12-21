@@ -121,6 +121,8 @@ Nhánh `feat/paper-controller` của Hân đã có `src/core/createParticleEffec
 
 `SmokeEffect.step()` dùng smokeIntensity độc lập với lửa. Khi giấy âm ỉ, khói vẫn sinh nếu ô còn vật liệu và smokeIntensity > 0. Truyền surface trong context để cả ba hệ dùng sampleEmission. Khói mới tăng độ xoáy chậm trong 1,8 s đầu và dùng biên độ xoáy mặc định 0,004 m/s; giữ `riseSpeed = 0.024` m/s do factory truyền cho đến khi kiểm tra hình ảnh trên cảnh chung. Trước khi đánh giá khói nghiêng, đặt gió và giật về 0 rồi reset: cảnh mở mặc định với gió 0,05 m/s, còn hạt cũ giữ vận tốc đã nhận trước đó.
 
+Fade-in của hạt khói nay hoàn tất trong 1% tuổi thọ thay vì 8%. Với ca châm tâm seed 2026 và preset Balanced, phép đo Node cho thấy hạt khói đầu tiên vẫn sinh ở 1,20 s mô phỏng nhưng đạt ngưỡng alpha 0,015 ngay ở 1,20 s (trước đây khoảng 1,32 s). Lửa bắt đầu ở khoảng 0,47 s; phần trễ còn lại do rate nguồn khói ở đầu lượt, không thuộc fade-in. Không đổi công thức phát, dữ liệu mô hình hay preset của Hân.
+
 Cấu hình C trong createParticleEffects.js dùng bộ thông số ở mục 2. Các mức Low, Balanced và High có smokeRate lần lượt 8.000, 16.000 và 24.000, capacity 512, 1.024 và 1.536.
 
 Đo Node trên ca D hai điểm châm cho thấy Balanced 16.000 đạt đỉnh 1.024 và bỏ 185 lượt; thử 12.000 đạt đỉnh 902, không bỏ lượt. TV3 đề xuất Hân thử 12.000 trong `qualityPresets.js` cho Balanced rồi đối chiếu ảnh/FPS trên cảnh chung trước khi chốt. Xem bảng số liệu ở [ngân sách hạt](particle-budgets.md).

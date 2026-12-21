@@ -134,7 +134,7 @@ export class SmokeEffect {
       a.z[id] += a.vz[id] * dt;
       a.size[id] += p.growthRate * dt;
       const life = a.age[id] / a.lifetime[id];
-      a.alpha[id] = p.opacity * smoothstep(0, 0.08, life) * (1 - smoothstep(0.55, 1, life));
+      a.alpha[id] = p.opacity * smoothstep(0, 0.01, life) * (1 - smoothstep(0.55, 1, life));
     });
   }
 
