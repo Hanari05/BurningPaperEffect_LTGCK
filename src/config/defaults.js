@@ -6,4 +6,4 @@ export const DEFAULT_RUNTIME = Object.freeze({
   fixedDt: 1 / 60, maxWallDt: 0.1, maxSubsteps: 8,
   paused: false, timeScale: 1, seed: 2026,
 });
-export const DEFAULT_WIND = Object.freeze({ speed: 0, angleDeg: 0, gustStrength: 0 });
+export const DEFAULT_WIND = Object.freeze({ speed: 0.05, angleDeg: 0, gustStrength: 0 });

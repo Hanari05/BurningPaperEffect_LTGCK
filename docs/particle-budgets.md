@@ -91,7 +91,7 @@ Tàn dùng `THREE.Points`, màu cam nguội dần sang đỏ và additive blendi
 
 | Tham số | Đơn vị | Mặc định | Miền / lưu ý |
 |---|---|---:|---|
-| `speed` | m/s | 0 | [0,0.5], tốc độ nền |
+| `speed` | m/s | 0.05 | [0,0.5], tốc độ nền |
 | `angleDeg` | độ | 0 | [0,360), nơi gió thổi tới: 0=+X, 90=+Z |
 | `gustStrength` | không đơn vị | 0 | [0,1], hệ số giật theo hàm trơn |
 | `seed` | uint32 | 2026 | Cùng seed/vị trí/thời gian cho cùng kết quả trong cùng môi trường |
