@@ -59,6 +59,7 @@ export class SceneController {
     this.snapshot = this.readSnapshot(0, true);
     this.sources = this.surface.createSources(this.snapshot);
     for (const effect of Object.values(this.effects)) effect.reset({ seed: this.snapshot.seed });
+    this.view.ash?.reset(this.snapshot);
     this.fireLight.reset();
     this.wind.reset({ seed: this.snapshot.seed });
     this.syncPaper();
@@ -118,14 +119,21 @@ export class SceneController {
       if (!this.preview) this.sources = this.surface.createSources(this.snapshot);
       const context = { simTime: nextTime, snapshot: this.snapshot, sources: this.sources, wind: this.wind, surface: this.surface };
       for (const effect of effects) effect.step(dt, context);
+      if (!this.preview) this.view.ash?.step(dt, context);
       stepMs += performance.now() - start;
     });
     if (tick.steps > 0 && !this.preview) this.syncPaper();
     for (const effect of effects) effect.sync(tick.alpha);
+    if (this.runState === 'finished' && !this.settings.paused && !rebaseTime) {
+      this.view.ash?.afterBurn(Math.min(.1,wallDt)*this.settings.timeScale,this.wind,this.snapshot.simTime);
+    }
+    this.view.ash?.sync();
+    const ash = this.view.ash?.getStats();
     this.fireLight.sync(this.snapshot, this.sources);
     if (tick.steps && !this.preview && this.runState === 'running'
         && this.model.hasPendingActivity?.() === false
         && this.fireLight.light.intensity === 0
+        && (!ash || ash.alive === 0)
         && effects.every(effect => effect.getStats().alive === 0)) {
       this.runState = 'finished';
       this.onFinish?.();
@@ -137,7 +145,7 @@ export class SceneController {
       snapshot: this.snapshot, stepMs, mask: this.mask,
       mode: this.settings.paused ? 'paused' : (this.preview?.mode ?? this.runState),
       sourceCount: this.sources.length, lightIntensity: this.fireLight.light.intensity,
-      effects: this.effects, rendererInfo: this.view.renderer.info,
+      ash, effects: this.effects, rendererInfo: this.view.renderer.info,
     });
   }
 

@@ -83,12 +83,13 @@
       <section class="viewport" aria-label="Cảnh 3D">
         <canvas id="scene" aria-label="Tờ giấy và nền lưới"></canvas>
         <header class="viewport-header">
-          <div class="readout"><span data-stat="mode" role="status">Chưa châm</span><span data-stat="time">0.00 s</span></div>
+          <div class="readout"><span data-stat="mode" role="status">Chưa châm</span><span data-stat="time">0.00 s</span><span class="ash-count">Tro bay/rơi <b data-stat="falling">0</b> · Đã đọng <b data-stat="settled">0</b></span></div>
           <div class="camera-controls" aria-label="Góc nhìn">
             <button type="button" aria-pressed="true" data-view="angled">Góc chéo</button>
             <button type="button" data-view="top">Từ trên</button>
             <button type="button" data-view="side">Ngang</button>
             <button type="button" data-view="below">Mặt dưới</button>
+            <button type="button" id="ash-toggle" aria-pressed="true">Ẩn tro</button>
           </div>
         </header>
         <footer class="viewport-footer">

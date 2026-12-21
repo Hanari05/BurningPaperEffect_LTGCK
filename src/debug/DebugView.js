@@ -32,7 +32,7 @@ export class DebugView {
     this.dirty = true;
   }
 
-  sync({ wallDt, cpuMs, tick, snapshot, mode, stepMs, mask, sourceCount, lightIntensity, effects, rendererInfo }) {
+  sync({ ash, wallDt, cpuMs, tick, snapshot, mode, stepMs, mask, sourceCount, lightIntensity, effects, rendererInfo }) {
     if (mode !== this.mode) {
       this.mode = mode;
       this.outputs.mode.dataset.state = mode;
@@ -67,6 +67,7 @@ export class DebugView {
     const counts = key => particles.filter(([, s]) => Number.isFinite(s[key]))
       .map(([label, s]) => label + ' ' + s[key]).join(' · ') || '—';
     const stats = {
+      ...(this.outputs.falling ? {falling: ash?.airborne ?? 0, settled: ash?.settled ?? 0} : {}),
       stepCpu: this.stepCost, births: counts('droppedBirths'), missed: counts('missedSamples'),
       mode: modes[mode], time: `${snapshot.simTime.toFixed(2)} s`, revision: snapshot.revision,
       sources: sourceCount, light: lightIntensity.toFixed(4),

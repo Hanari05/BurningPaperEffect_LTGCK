@@ -96,3 +96,4 @@ summary { cursor: pointer; margin-bottom: 0; }
   .viewport-footer { bottom: 12px; }
   .viewport-help { display: none; }
 }
+.readout {flex-wrap:wrap; gap:8px; padding:8px 10px;} .ash-count {font-size:13px;color:#cad3db;white-space:nowrap} .ash-count b {color:#ffb572;font-variant-numeric:tabular-nums}

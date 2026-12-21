@@ -37,6 +37,13 @@ try {
   const model = new CombustionModel({ surface: DEFAULT_SURFACE, seed: DEFAULT_RUNTIME.seed, parameters: { maskSubdivision: 8 } });
   const snapshot = assertSnapshot(model.getSnapshot());
   view = createScene(canvas, snapshot);
+  const toggle = root.querySelector('#ash-toggle');
+  toggle.addEventListener('click', () => {
+    const visible = toggle.getAttribute('aria-pressed') !== 'true';
+    for (const part of view.ash.parts) part.visible = visible;
+    toggle.setAttribute('aria-pressed', String(visible));
+    toggle.textContent = visible ? 'Ẩn tro' : 'Hiện tro';
+  }, {signal});
   const { scene, camera, paper } = view;
   const wind = new WindField({ ...DEFAULT_WIND, seed: snapshot.seed });
   const enqueue = command => controller.enqueue(command);
