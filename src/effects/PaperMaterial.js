@@ -6,7 +6,7 @@ import { COVERAGE_CUTOFF_BYTE, coverageByte } from '../shared/paperRules.js';
 
 export const DEBUG_MODES = Object.freeze({ off: 0, heat: 1, fuel: 2, char: 3, coverage: 4, front: 5, phase: 6 });
 
-/** TV2: shader nền để kiểm tra mask; chưa phải hiệu ứng lửa hoàn chỉnh. */
+/** TV2: đồng bộ state/mask textures và quản lý vật liệu hiển thị giấy. */
 export class PaperMaterial {
   constructor(snapshot) {
     const { cols, rows } = snapshot.surface;

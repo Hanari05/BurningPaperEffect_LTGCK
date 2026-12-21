@@ -11,7 +11,7 @@ function setup({ capacity = 16, parameters = {}, seed = 42, cols = 4, rows = 2 }
   const cells = Array.from({ length: cols * rows }, (_, id) => ({ id,
     u: (id % cols + 0.5) / cols, v: (Math.floor(id / cols) + 0.5) / rows,
     coverage: 1, smokeIntensity: id === 0 ? 1 : 0,
-    fireIntensity: 0, frontIntensity: 0, glowIntensity: 0, emberIntensity: 0 }));
+    fireIntensity: id === 0 ? 1 : 0, frontIntensity: 0, glowIntensity: 0, emberIntensity: 0 }));
   const snapshot = { surface, cells, simTime: 0 };
   const mapping = new PaperSurface(surface);
   const wind = new WindField({ speed: 0 });
@@ -24,7 +24,7 @@ function setup({ capacity = 16, parameters = {}, seed = 42, cols = 4, rows = 2 }
   return { scene, snapshot, mapping, effect, step };
 }
 
-test('khói độc lập fire/front, rate chỉ nhân area, coverage và smokeIntensity một lần', () => {
+test('khói chỉ sinh khi có lửa; rate vẫn chỉ nhân area, coverage và smokeIntensity một lần', () => {
   const { effect, snapshot, step } = setup({ parameters: { maxRatePerM2: 400 } });
   snapshot.cells[0].coverage = 0.5;
   snapshot.cells[0].smokeIntensity = 0.5;
@@ -33,11 +33,29 @@ test('khói độc lập fire/front, rate chỉ nhân area, coverage và smokeIn
   effect.dispose();
 });
 
+test('lửa tắt thì ngừng sinh khói nhưng hạt cũ vẫn bay đến hết tuổi', () => {
+  const { effect, snapshot, step } = setup({ parameters: {
+    maxRatePerM2: 1000, lifetimeMin: 1, lifetimeMax: 1,
+  } });
+  step(0.1);
+  assert.equal(effect.getStats().alive, 1);
+  const startY = effect.pool.arrays.y[0];
+  snapshot.cells[0].fireIntensity = 0;
+  step(0.2);
+  assert.equal(effect.getStats().alive, 1);
+  assert.ok(effect.pool.arrays.y[0] > startY);
+  step(1);
+  assert.equal(effect.getStats().alive, 0);
+  step(0.5);
+  assert.equal(effect.getStats().alive, 0);
+  effect.dispose();
+});
+
 test('ngân sách phần lẻ cho lượng phát tương đương 30/60/120 FPS và độ mịn lưới', () => {
   for (const fps of [30, 60, 120]) {
     for (const [cols, rows] of [[4, 2], [8, 4]]) {
       const { effect, snapshot, step } = setup({ cols, rows, capacity: 100 });
-      snapshot.cells.forEach(cell => { cell.smokeIntensity = 1; });
+      snapshot.cells.forEach(cell => { cell.smokeIntensity = 1; cell.fireIntensity = 1; });
       for (let frame = 0; frame < fps; frame++) step(1 / fps);
       assert.equal(effect.getStats().alive, 80);
       effect.dispose();
@@ -201,6 +219,36 @@ test('opacity xuất hiện mềm, giữ giữa vòng đời rồi tan; fade-in 
   step(0.25, []);
   assert.ok(a.alpha[0] > 0 && a.alpha[0] < plateauAlpha);
   step(0.3, []);
+  assert.equal(effect.getStats().alive, 0);
+  effect.dispose();
+});
+
+test('hạt khói mới có kích thước nhỏ khác nhau và vẫn nở sau khi nguồn ngừng', () => {
+  const { effect, step } = setup({ capacity: 32, parameters: { maxRatePerM2: 20000 } });
+  step(0.1);
+  const sizes = [];
+  effect.pool.forEachAlive(id => sizes.push(effect.pool.arrays.size[id]));
+  assert.ok(sizes.length > 1);
+  assert.ok(sizes.every(size => size >= effect.parameters.initialSize * 0.72
+    && size <= effect.parameters.initialSize + effect.parameters.growthRate * 0.1 + 1e-7));
+  assert.ok(new Set(sizes).size > 1);
+  const firstSize = effect.pool.arrays.size[0];
+  step(0.2, []);
+  assert.ok(effect.pool.arrays.size[0] > firstSize);
+  assert.equal(effect.material.uniforms.stretchTime.value, 0.5);
+  effect.dispose();
+});
+
+test('khói chậm hơn vẫn lên cao nhờ tuổi thọ dài hơn', () => {
+  const { effect, step } = setup({ parameters: {
+    maxRatePerM2: 1000, riseSpeed: 0.024, lifetimeMin: 5, lifetimeMax: 5,
+  } });
+  step(0.1);
+  const startY = effect.pool.arrays.y[0];
+  step(4.5, []);
+  assert.equal(effect.getStats().alive, 1);
+  assert.ok(effect.pool.arrays.y[0] - startY > 0.1);
+  step(0.5, []);
   assert.equal(effect.getStats().alive, 0);
   effect.dispose();
 });

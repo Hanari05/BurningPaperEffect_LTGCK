@@ -85,7 +85,7 @@ Front không phải toàn bộ đường bao hình học của giấy. Chỉ ph�
 | unburned | Giấy còn nguyên/chưa đủ nóng |
 | heating | Đang nóng lên nhưng chưa có lửa |
 | flaming | Cháy có lửa tại vùng chuyển tiếp |
-| smoldering | Than hóa/âm ỉ, có thể phát khói và glow; fireIntensity=0 |
+| smoldering | Than hóa/âm ỉ, có thể còn tín hiệu smokeIntensity và glow; fireIntensity=0. Khói đã sinh tiếp tục bay, không sinh hạt mới tại ô này. |
 | cooling | Phản ứng không còn tự duy trì; nhiệt và hiệu ứng giảm |
 | spent | Còn vật liệu trơ/tro nhưng đã nguội; front và bốn intensity bằng 0 |
 | gone | Đã mất vật liệu; coverage, heat, fuel, char, ash, front và bốn intensity đều bằng 0 |
@@ -179,9 +179,9 @@ births = Math.floor(birthBudget);
 birthBudget -= births;
 ```
 
-Thay smokeIntensity bằng fireIntensity/emberIntensity tương ứng. Không nhân coverage hoặc front thêm lần nữa trong intensity; không dùng số hạt/frame. Quy tắc này giúp giữ tổng rate khi đổi độ mịn lưới trong trường intensity đồng đều. Ánh sáng tổng cũng dùng trọng số areaM2*coverage.
+Khói chỉ áp dụng rate này tại ô có `fireIntensity > 0`; lửa tắt thì ngừng sinh khói mới, còn hạt đã sinh tiếp tục bay và tan. Thay smokeIntensity bằng fireIntensity/emberIntensity tương ứng cho hệ khác. Không nhân coverage hoặc front thêm lần nữa trong intensity; không dùng số hạt/frame. Quy tắc này giúp giữ tổng rate khi đổi độ mịn lưới trong trường intensity đồng đều. Ánh sáng tổng cũng dùng trọng số areaM2*coverage.
 
-Ngân sách phần lẻ thuộc effect. Có thể tích lũy tổng rồi chọn nguồn theo trọng số, hoặc giữ phần lẻ theo cell kể cả khi nguồn tạm tắt. Không xả backlog sinh hạt bị bỏ vì vượt capacity. Khi sources rỗng, vẫn cập nhật hạt cũ. Khói có thể sinh từ nguồn không có fire. Hạt lửa hết đời không mặc định đổi thành khói.
+Ngân sách phần lẻ thuộc effect. Có thể tích lũy tổng rồi chọn nguồn theo trọng số, hoặc giữ phần lẻ theo cell kể cả khi nguồn tạm tắt. Không xả backlog sinh hạt bị bỏ vì vượt capacity. Khi sources rỗng hoặc lửa tại ô tắt, vẫn cập nhật hạt cũ. Hạt lửa hết đời không mặc định đổi thành khói.
 
 Điểm sinh phân bố trong ô nguồn và dịch nhẹ theo normal; không nhảy sang ô gone. Nếu sau này dùng silhouette mịn trong ô, cần lấy mẫu vị trí hợp lệ theo cùng mask mới. Trong bản nearest, toàn ô present là vùng chọn/hiển thị hợp lệ; coverage là trọng số xấp xỉ, không biểu diễn hình học dưới cấp ô.
 
@@ -312,7 +312,7 @@ Fixture chung: docs/fixtures/paper-snapshot.v2.json, 12×8, đủ bảy phase, g
 - [ ] Gone không phát hiệu ứng, truyền nhiệt qua vật liệu hoặc xuất hiện lại trước reset.
 - [ ] Fuel=0 chưa bắt buộc coverage=0; còn than có thể âm ỉ, còn tro có thể che nền.
 - [ ] Viền lạnh không phát sáng/lửa; lửa xuất hiện từ vùng front đang hoạt động.
-- [ ] Khói vẫn phát khi fireIntensity=0; hạt cũ sống tiếp khi sources rỗng.
+- [ ] Khói chỉ phát khi fireIntensity>0; khi lửa tắt, hạt cũ sống tiếp đến hết tuổi.
 - [ ] Gió đúng bốn hướng; pause/timeScale/reset/tab đúng mục 13.
 - [ ] Tăng độ mịn lưới không tự nhân tổng rate; coverage chỉ tính một lần.
 - [ ] 30/60/120 FPS cho thời gian và lượng phát tương đương khi chưa quá tải.
