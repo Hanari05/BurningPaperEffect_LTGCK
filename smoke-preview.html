@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xem thử khói TV3</title>
+  <style>
+    body { margin: 0; background: #101317; color: #eee; font: 16px system-ui; }
+    main { max-width: 1000px; margin: auto; padding: 20px; }
+    canvas { display: block; width: 100%; height: min(70vh, 620px); border-radius: 12px; background: #101317; }
+    .controls { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 12px 0; }
+    button { padding: 9px 18px; font: inherit; cursor: pointer; }
+    input { vertical-align: middle; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Khói TV3</h1>
+    <p>Trang thử dùng trực tiếp SmokeEffect. Tắt lửa để xem khói ngừng sinh, còn hạt cũ tiếp tục bay và tan.</p>
+    <div class="controls">
+      <button id="fire">Tắt lửa</button>
+      <label>Gió <input id="wind" type="range" min="0" max="0.2" step="0.01" value="0"> <span id="wind-value">0.00</span> m/s</label>
+      <span id="stats"></span>
+    </div>
+    <canvas id="scene"></canvas>
+    <p id="error" hidden></p>
+  </main>
+  <script type="module" src="/src/smoke-preview.js"></script>
+</body>
+</html>

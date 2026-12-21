@@ -4,10 +4,10 @@ import { ParticlePool } from '../particles/ParticlePool.js';
 import { ParticleEmitter, validateParticleSeed } from '../particles/ParticleEmitter.js';
 
 export const DEFAULT_SMOKE_PARAMETERS = Object.freeze({
-  maxRatePerM2: 2500, lifetimeMin: 1.2, lifetimeMax: 2.2,
-  riseSpeed: 0.045, windResponse: 2, initialSize: 0.012,
-  growthRate: 0.01, opacity: 0.18, normalOffset: 0.001,
-  stretchTime: 0.08, maxStretch: 3, turbulenceStrength: 0.008,
+  maxRatePerM2: 2500, lifetimeMin: 3.2, lifetimeMax: 4.8,
+  riseSpeed: 0.025, windResponse: 2, initialSize: 0.01,
+  growthRate: 0.006, opacity: 0.1, normalOffset: 0.001,
+  stretchTime: 0.5, maxStretch: 3, turbulenceStrength: 0.008,
 });
 
 // Chuỗi GLSL giữ module import được bằng Node để kiểm thử không cần loader.
@@ -28,7 +28,7 @@ const vertexShader = `
     vec2 direction = speed > 0.00001 ? velocity / speed : vec2(1.0, 0.0);
     vec2 perpendicular = vec2(-direction.y, direction.x);
     float extension = min(speed * stretchTime, particleSize * (maxStretch - 1.0));
-    // Kéo đuôi ngược chuyển động, không nối hình học giữa các hạt hoặc nguồn.
+    // Hạt thành vệt mềm theo hướng bay; không nối hình học giữa các hạt.
     viewPosition.xy += direction * (position.x * (particleSize + extension) - extension * 0.5)
       + perpendicular * position.y * particleSize;
     gl_Position = projectionMatrix * viewPosition;
@@ -43,11 +43,12 @@ const fragmentShader = `
   varying float shapePhase;
   void main() {
     vec2 point = (smokeUV - vec2(0.5)) * 2.0;
-    float radius = length(point);
+    float bend = 0.12 * sin(point.x * 2.8 + shapePhase) * (1.0 - point.x * point.x);
+    float radius = length(vec2(point.x, point.y - bend));
     if (radius >= 1.0) discard;
-    float detail = 0.92 + 0.08 * sin(point.x * 6.0 + shapePhase) * sin(point.y * 7.0 - shapePhase);
-    float density = exp(-2.5 * dot(point, point)) * (1.0 - smoothstep(0.7, 1.0, radius));
-    gl_FragColor = vec4(vec3(0.42), opacity * density * detail);
+    float wisps = 0.78 + 0.22 * sin(point.x * 8.0 + shapePhase) * sin((point.y - bend) * 5.0);
+    float density = exp(-2.2 * radius * radius) * (1.0 - smoothstep(0.55, 1.0, radius));
+    gl_FragColor = vec4(vec3(0.27), opacity * density * wisps);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -104,13 +105,14 @@ export class SmokeEffect {
     if (dt === 0) return;
     const p = this.parameters;
     const a = this.pool.arrays;
-    this.emitter.emit(dt, { snapshot, sources, available: this.pool.capacity - this.pool.aliveCount,
+    const burningSources = sources.filter(source => snapshot.cells[source.cellId]?.fireIntensity > 0);
+    this.emitter.emit(dt, { snapshot, sources: burningSources, available: this.pool.capacity - this.pool.aliveCount,
       maxRatePerM2: p.maxRatePerM2, normalOffset: p.normalOffset }, (position, random) => {
       const id = this.pool.acquire();
       a.x[id] = position.x; a.y[id] = position.y; a.z[id] = position.z;
       a.vy[id] = p.riseSpeed;
       a.lifetime[id] = p.lifetimeMin + random() * (p.lifetimeMax - p.lifetimeMin);
-      a.size[id] = p.initialSize;
+      a.size[id] = p.initialSize * (0.72 + 0.28 * random());
       a.alpha[id] = 0; // Fade-in bắt đầu trong step; alpha=0 lúc sinh không có nghĩa hạt đã hết đời.
     });
     const follow = 1 - Math.exp(-p.windResponse * dt);
