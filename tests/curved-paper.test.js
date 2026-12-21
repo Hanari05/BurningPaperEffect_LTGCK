@@ -9,6 +9,31 @@ import {WindField} from '../src/environment/WindField.js';
 register('./helpers/glsl-loader.mjs',import.meta.url);
 const {PaperMaterial}=await import('../src/effects/PaperMaterial.js');
 const {createParticleEffects}=await import('../src/core/createParticleEffects.js');
+test('chọn điểm ở hai phía sát biên lỗ trên cùng một ô giấy cong', () => {
+  const m = new CombustionModel({ seed: 2026, parameters: { maskSubdivision: 8 } });
+  const s = m.getSnapshot();
+  const sheet = new CurvedPaper(s.surface);
+  const material = new PaperMaterial(s);
+  const mesh = sheet.buildMesh(material.material);
+  const { data, cols, rows } = s.fineMask;
+  const x = 20 * 8 + 3, y = 28 * 8 + 4;
+  data[y * cols + x] = 0;
+  sheet.createSources(s);
+  sheet.syncMesh();
+  for (const offset of [0, 1]) {
+    const u = (x + offset + 0.5) / cols, v = (y + 0.5) / rows;
+    const p = sheet.toWorld(u, v);
+    for (const sign of [-1, 1]) {
+      const ray = new Raycaster(new Vector3(p.x, p.y + sign, p.z), new Vector3(0, -sign, 0));
+      const { uv } = ray.intersectObject(mesh)[0];
+      assert.equal(sheet.mask.sample(uv.x, uv.y).ignitable, offset === 1);
+    }
+  }
+  mesh.geometry.dispose();
+  material.dispose();
+  m.dispose();
+});
+
 test('curved paper and fine mask throughout the burn',()=>{
 const m=new CombustionModel({seed:2026,parameters:{maskSubdivision:8}}),s=m.getSnapshot(),sheet=new CurvedPaper(s.surface),pm=new PaperMaterial(s),mesh=sheet.buildMesh(pm.material),scene=new Scene(),effects=createParticleEffects(scene,QUALITY_PRESETS.balanced,2026),wind=new WindField({seed:2026});
 sheet.createSources(s);

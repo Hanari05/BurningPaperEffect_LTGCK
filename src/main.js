@@ -44,6 +44,7 @@ try {
   const debug = new DebugView(root);
   controller = new SceneController({
     model, view, wind, debug, onError: showError,
+    onFinish: () => controls.showResult({ reason: 'finished' }),
     // Sàn chỉ cách giấy 3,6 cm. Giới hạn quầng sáng để vẫn thấy lỗ thủng.
     fireLight: new FireLight({ scene, parameters: { intensityScale: 32, distance: 0.32 } }),
     onIgnition: result => {

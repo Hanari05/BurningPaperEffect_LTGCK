@@ -112,10 +112,10 @@ test('nguồn mất vẫn nâng, bám gió, nở, tan và thu hồi hạt hết 
 test('đầy capacity bỏ births, không giữ backlog để xả khi có chỗ trống', () => {
   const { effect, step } = setup({ capacity: 1 });
   step(0.5); // 5 births, chỉ giữ 1.
-  assert.deepEqual(effect.getStats(), { alive: 1, capacity: 1, droppedBirths: 4 });
+  assert.deepEqual(effect.getStats(), { alive: 1, capacity: 1, droppedBirths: 4, missedSamples: 0 });
   effect.pool.release(0);
   step(0.01); // Chỉ tích lũy .1 birth, không xả 4 births đã bỏ.
-  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 1, droppedBirths: 4 });
+  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 1, droppedBirths: 4, missedSamples: 0 });
   effect.dispose();
 });
 
@@ -142,7 +142,7 @@ test('sync chỉ tải instance buffers, không tăng tuổi/sinh hạt; reset x
   assert.equal(effect.material.uniforms.maxStretch.value, effect.parameters.maxStretch);
   assert.equal(effect.material.uniforms.stretchTime.value, effect.parameters.stretchTime);
   effect.reset();
-  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 16, droppedBirths: 0 });
+  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 16, droppedBirths: 0, missedSamples: 0 });
   assert.equal(effect.geometry.instanceCount, 0);
   assert.equal(scene.children.length, 1);
   effect.dispose();

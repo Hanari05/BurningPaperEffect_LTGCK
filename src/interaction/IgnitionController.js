@@ -10,7 +10,7 @@ export class IgnitionController {
     let pointer;
 
     canvas.addEventListener('pointerdown', event => {
-      pointer = event.isPrimary && event.button === 0
+      pointer = event.isPrimary && event.button === 0 && !pointer
         ? { id: event.pointerId, x: event.clientX, y: event.clientY } : undefined;
     }, { signal });
     const moved = event => Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > clickTolerance;
@@ -31,8 +31,11 @@ export class IgnitionController {
       ndc.set(2 * x - 1, 1 - 2 * y);
       camera.updateMatrixWorld();
       raycaster.setFromCamera(ndc, camera);
-      const hits=raycaster.intersectObject(paper);
-      this.selectUV((hits.find(hit=>mask.sample(hit.uv.x,hit.uv.y).present) ?? hits[0])?.uv);
+      const hits = raycaster.intersectObject(paper);
+      const visible = hits.find(({ uv }) => mask.sample(
+        Math.max(0, Math.min(1, uv.x)), Math.max(0, Math.min(1, uv.y))
+      ).present);
+      this.selectUV((visible ?? hits[0])?.uv);
     }, { signal });
 
     this.mask = mask;

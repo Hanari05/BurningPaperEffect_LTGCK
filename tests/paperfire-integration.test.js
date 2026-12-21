@@ -67,6 +67,31 @@ test('châm giữa giấy, giữ một đèn khi dừng và đổi preset, reset
   assert.deepEqual(alive(), [0, 0, 0]);
 });
 
+test('cùng điều kiện sau 10 lượt reset và đổi chất lượng, không nhân đôi đèn', t => {
+  const { controller, send, scene } = setup(t);
+  for (let i = 0; i < 10; i++) {
+    const scale = i % 2 ? 4 : 0.25;
+    send('set-quality', { quality: ['low', 'balanced', 'high', 'balanced'][i % 4] });
+    send('set-time-scale', { timeScale: scale });
+    send('set-paused', { paused: false });
+    send('ignite', { u: 0.5, v: 0.5 });
+    controller.frame(0);
+    for (let j = 0; j < 60; j++) controller.frame(1 / 60);
+    assert.ok(Math.abs(controller.snapshot.simTime - scale) < 1e-6);
+    send('set-paused', { paused: true });
+    controller.frame(0);
+    send('reset');
+    controller.frame(0);
+    assert.equal(controller.snapshot.revision, 0);
+    assert.equal(controller.sources.length, 0);
+    assert.equal(scene.children.filter(item => item.isPointLight).length, 1);
+    for (const effect of Object.values(controller.effects)) {
+      const stats = effect.getStats();
+      assert.equal(stats.alive + stats.droppedBirths + (stats.missedSamples ?? 0), 0);
+    }
+  }
+});
+
 test('châm gần mép, ánh than còn khi hết lửa, đèn tắt và hạt tự tan khi nguội', t => {
   const { controller, send, advance, light } = setup(t);
   send('ignite', { u: 0.259, v: 0.832 });
@@ -74,8 +99,22 @@ test('châm gần mép, ánh than còn khi hết lửa, đèn tắt và hạt t�
   assert.ok(controller.sources.every(source => source.fireIntensity === 0));
   assert.ok(controller.sources.some(source => source.glowIntensity > 0));
   assert.ok(light.intensity > 0);
-  advance(9);
+  advance(3);
+  assert.equal(controller.model.hasPendingActivity(), false);
+  assert.ok(controller.effects.smoke.getStats().alive > 0);
+  assert.equal(controller.runState, 'running');
+  advance(6);
+  assert.equal(controller.runState, 'finished');
   assert.equal(controller.sources.length, 0);
+  const ended = controller.snapshot.simTime;
+  send('set-paused', { paused: true });
+  send('ignite', { u: 0.259, v: 0.832 });
+  advance(1);
+  assert.equal(controller.snapshot.simTime, ended);
+  assert.equal(controller.runState, 'running');
   assert.equal(light.intensity, 0);
   for (const effect of Object.values(controller.effects)) assert.equal(effect.getStats().alive, 0);
+  send('set-paused', { paused: false });
+  advance(1);
+  assert.ok(controller.snapshot.simTime > ended);
 });

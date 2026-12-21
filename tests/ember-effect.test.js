@@ -107,10 +107,10 @@ test('tàn đi dưới nền được thu hồi, không nảy hoặc tích tro',
 test('capacity đầy bỏ births, không xả backlog khi có chỗ trống', () => {
   const { effect, step } = setup({ capacity: 1 });
   step(0.5);
-  assert.deepEqual(effect.getStats(), { alive: 1, capacity: 1, droppedBirths: 4 });
+  assert.deepEqual(effect.getStats(), { alive: 1, capacity: 1, droppedBirths: 4, missedSamples: 0 });
   effect.pool.release(0);
   step(0.01);
-  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 1, droppedBirths: 4 });
+  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 1, droppedBirths: 4, missedSamples: 0 });
   effect.dispose();
 });
 
@@ -134,7 +134,7 @@ test('sync giữ buffer, không chạy thời gian; heat giảm theo tuổi và 
   assert.ok(attributes.particleHeat.getX(0) < heat);
   effect.reset();
   assert.equal(effect.geometry.drawRange.count, 0);
-  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 32, droppedBirths: 0 });
+  assert.deepEqual(effect.getStats(), { alive: 0, capacity: 32, droppedBirths: 0, missedSamples: 0 });
   effect.dispose();
 });
 
