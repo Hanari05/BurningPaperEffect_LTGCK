@@ -218,9 +218,12 @@ export class FireFront {
         baseY,
         intensity
     ) {
-        const bottomY =
-            baseY + this.heightOffset;
-
+        const sample=(x,z)=>this.mapping?.at?.(
+          Math.min(1,Math.max(0,x/this.surface.length+.5)),
+          Math.min(1,Math.max(0,z/this.surface.width+.5)))?.position.y ?? baseY;
+        const bottomY=sample(x1,z1)+this.heightOffset;
+        const bottom2=sample(x2,z2)+this.heightOffset;
+        const top2=bottom2+this.maxHeight;
         // Keep a shared geometric height across edge segments.
 // The shader determines the visible flame height.
         const topY = bottomY + this.maxHeight;
@@ -231,11 +234,11 @@ export class FireFront {
         );
 
         this._writeVertex(
-            x2, bottomY, z2, 1, 0, intensity
+            x2, bottom2, z2, 1, 0, intensity
         );
 
         this._writeVertex(
-            x2, topY, z2, 1, 1, intensity
+            x2, top2, z2, 1, 1, intensity
         );
 
         // Triangle 2.
@@ -244,7 +247,7 @@ export class FireFront {
         );
 
         this._writeVertex(
-            x2, topY, z2, 1, 1, intensity
+            x2, top2, z2, 1, 1, intensity
         );
 
         this._writeVertex(
@@ -268,6 +271,7 @@ export class FireFront {
             );
         }
 
+        this.mapping=context.surface;
         const snapshot = context.snapshot;
         const surface = snapshot.surface;
 

@@ -24,8 +24,9 @@ function setup({ capacity = 16, parameters = {}, seed = 42, cols = 4, rows = 2 }
   return { scene, snapshot, mapping, effect, step };
 }
 
-test('khói chỉ sinh khi có lửa; rate vẫn chỉ nhân area, coverage và smokeIntensity một lần', () => {
+test('khói có thể sinh trước khi bén lửa, rate vẫn chỉ nhân area, coverage và smokeIntensity một lần', () => {
   const { effect, snapshot, step } = setup({ parameters: { maxRatePerM2: 400 } });
+  snapshot.cells[0].fireIntensity = 0;
   snapshot.cells[0].coverage = 0.5;
   snapshot.cells[0].smokeIntensity = 0.5;
   step(1); // .01 m² * .5 coverage * .5 intensity * 400 = 1 hạt/s.
@@ -33,7 +34,7 @@ test('khói chỉ sinh khi có lửa; rate vẫn chỉ nhân area, coverage và 
   effect.dispose();
 });
 
-test('lửa tắt thì ngừng sinh khói nhưng hạt cũ vẫn bay đến hết tuổi', () => {
+test('khói âm ỉ sau khi hết lửa và tan sau khi hết nguồn khói', () => {
   const { effect, snapshot, step } = setup({ parameters: {
     maxRatePerM2: 1000, lifetimeMin: 1, lifetimeMax: 1,
   } });
@@ -41,8 +42,10 @@ test('lửa tắt thì ngừng sinh khói nhưng hạt cũ vẫn bay đến hế
   assert.equal(effect.getStats().alive, 1);
   const startY = effect.pool.arrays.y[0];
   snapshot.cells[0].fireIntensity = 0;
+  snapshot.cells[0].phase = "smoldering";
   step(0.2);
-  assert.equal(effect.getStats().alive, 1);
+  assert.equal(effect.getStats().alive, 3);
+  snapshot.cells[0].smokeIntensity = 0;
   assert.ok(effect.pool.arrays.y[0] > startY);
   step(1);
   assert.equal(effect.getStats().alive, 0);

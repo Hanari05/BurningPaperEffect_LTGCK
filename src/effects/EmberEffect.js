@@ -74,7 +74,7 @@ export class EmberEffect {
     scene.add(this.points);
   }
 
-  step(dt, { simTime, snapshot, sources, wind }) {
+  step(dt, { simTime, snapshot, sources, wind, surface }) {
     if (this._disposed) return;
     if (!Number.isFinite(dt) || dt < 0 || !Number.isFinite(simTime)
       || !Number.isFinite(snapshot?.simTime) || Math.abs(simTime - snapshot.simTime) > 1e-6) {
@@ -83,7 +83,7 @@ export class EmberEffect {
     if (dt === 0) return;
     const p = this.parameters;
     const a = this.pool.arrays;
-    this.emitter.emit(dt, { snapshot, sources, available: this.pool.capacity - this.pool.aliveCount,
+    this.emitter.emit(dt, { snapshot, sources, surface, available: this.pool.capacity - this.pool.aliveCount,
       maxRatePerM2: p.maxRatePerM2, normalOffset: p.normalOffset }, (position, random) => {
       const id = this.pool.acquire();
       a.x[id] = position.x; a.y[id] = position.y; a.z[id] = position.z;

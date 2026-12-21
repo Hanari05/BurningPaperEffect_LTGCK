@@ -76,7 +76,7 @@ summary { cursor: pointer; margin-bottom: 0; }
 .readout { display: flex; align-items: center; gap: 12px; }
 [data-stat='mode'] { font-weight: 650; color: var(--accent); }
 [data-stat='time'] { font-variant-numeric: tabular-nums; }
-.camera-controls { display: flex; gap: 6px; pointer-events: auto; font-size: 12px; }
+.camera-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; pointer-events: auto; font-size: 12px; }
 .selection-card { max-width: min(460px, 100%); }
 .selection-card p, .viewport-help { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .viewport-help { text-align: right; }
@@ -87,7 +87,8 @@ summary { cursor: pointer; margin-bottom: 0; }
   .panel { grid-row: 2; border-right: 0; }
   .viewport { grid-row: 1; }
   .viewport-header, .viewport-footer { right: 12px; left: 12px; }
-  .viewport-header { top: 12px; }
+  .viewport-header { top: 12px; flex-wrap: wrap; }
+  .camera-controls button { padding: 6px 8px; }
   .viewport-footer { bottom: 12px; }
   .viewport-help { display: none; }
 }

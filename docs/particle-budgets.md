@@ -96,7 +96,7 @@ accepted = min(births, capacity - alive)
 droppedBirths += births - accepted
 ```
 
-Khói dùng `smokeIntensity` và chỉ sinh mới ở ô có `fireIntensity > 0`; tàn dùng `emberIntensity`. Không nhân coverage hoặc front lần nữa. `ParticleEmitter` giữ phần lẻ chung cho mỗi effect, chọn ô theo trọng số và lấy điểm trong ô chữ nhật từ `snapshot.surface`. Helper kiểm tra presence trong snapshot, kể cả khi nhận source cũ. Không phát tại gone.
+Khói dùng `smokeIntensity` độc lập với fireIntensity; tàn dùng `emberIntensity`. Không nhân coverage hoặc front lần nữa. `ParticleEmitter` giữ phần lẻ chung cho mỗi effect, chọn ô theo trọng số và lấy điểm còn giấy qua `surface.sampleEmission` khi có bề mặt cong. Helper kiểm tra presence trong snapshot, kể cả khi nhận source cũ. Không phát tại gone.
 
 Phần sinh vượt capacity bị bỏ ngay, không giữ backlog để xả khi có chỗ trống. Phần lẻ dưới một hạt vẫn được giữ đến step sau; reset xóa phần lẻ và thống kê. Sinh trước rồi mới cập nhật/thu hồi hạt: chỗ trống xuất hiện do hạt hết đời trong step hiện tại được dùng từ step tiếp theo. `getStats().droppedBirths` đếm số births bị bỏ, không đếm số nguồn hoặc số khung hình.
 
@@ -104,7 +104,7 @@ Các effect vẫn cập nhật hạt cũ khi `sources=[]`. Pause phải được
 
 ## 3. Ước lượng lịch sử cho fixture đã kiểm tra
 
-Nguồn: [paper-snapshot.v2.json](fixtures/paper-snapshot.v2.json), giấy 0.297×0.21 m, lưới 12×8. Bảng dưới dùng preset **cũ** với khói phát độc lập lửa và giữ fixture không đổi theo thời gian. Quy tắc mới chỉ sinh khói ở ô có `fireIntensity > 0`, vì vậy không dùng các số này để dự báo cảnh mới:
+Nguồn: [paper-snapshot.v2.json](fixtures/paper-snapshot.v2.json), giấy 0.297×0.21 m, lưới 12×8. Bảng dưới dùng preset **cũ** với khói phát độc lập lửa và giữ fixture không đổi theo thời gian. Bản C dùng preset và mô hình cháy mới nên cần đo lại trên cảnh thật.
 
 | Hệ | Ô có intensity >0 | Tổng trọng số m² | Rate hạt/s | Tuổi thọ trung bình s | Ước lượng sống ổn định `rate*meanLifetime` | Ước lượng bảo thủ `rate*lifetimeMax` |
 |---|---:|---:|---:|---:|---:|---:|

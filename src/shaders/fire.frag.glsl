@@ -170,7 +170,7 @@ void main() {
         vAlpha *
         fadeIn *
         fadeOut *
-        0.13 *
+        0.073 *
         flicker;
 
     if (alpha < 0.001) discard;

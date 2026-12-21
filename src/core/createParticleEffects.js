@@ -8,8 +8,8 @@ export function createParticleEffects(scene, preset, seed) {
     fire: new FireEffect({ scene, seed, capacity: preset.fire,
       parameters: { maxRatePerM2: preset.fireRate } }),
     smoke: new SmokeEffect({ scene, seed, capacity: preset.smoke, parameters: {
-      maxRatePerM2: preset.smokeRate, opacity: 0.08, initialSize: 0.03, growthRate: 0.02,
-      lifetimeMin: 1.8, lifetimeMax: 2.8,
+      maxRatePerM2: preset.smokeRate, opacity: 0.065, initialSize: 0.012, growthRate: 0.007,
+      riseSpeed: 0.024, lifetimeMin: 4.5, lifetimeMax: 5.5,
     } }),
     embers: new EmberEffect({ scene, seed, capacity: preset.embers,
       parameters: { maxRatePerM2: 20000 } }),

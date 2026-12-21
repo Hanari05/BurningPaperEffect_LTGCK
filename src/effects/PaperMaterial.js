@@ -21,9 +21,14 @@ export class PaperMaterial {
       texture.flipY = false;
       texture.generateMipmaps = false;
     }
+    const f=snapshot.fineMask;
+    this.fineTexture=new THREE.DataTexture(f?.data ?? new Uint8Array([255]),f?.cols??1,f?.rows??1,THREE.RedFormat);
+    this.fineTexture.magFilter=this.fineTexture.minFilter=THREE.NearestFilter;
+    this.fineTexture.flipY=false;
     this.material = new THREE.ShaderMaterial({
       vertexShader, fragmentShader, side: THREE.DoubleSide,
       uniforms: {
+        fineMap: {value: this.fineTexture}, hasFine: {value: !!f}, fineSize:{value:new THREE.Vector2(f?.cols??1,f?.rows??1)},
         stateMap: { value: this.stateTexture }, maskMap: { value: this.maskTexture },
         gridSize: { value: new THREE.Vector2(cols, rows) }, debugMode: { value: 0 },
         coverageCutoffByte: { value: COVERAGE_CUTOFF_BYTE },
@@ -41,6 +46,12 @@ export class PaperMaterial {
       this.maskData.set([coverageByte(cell.coverage), coverageByte(cell.frontIntensity),
         coverageByte(cell.glowIntensity), BURN_PHASES.indexOf(cell.phase)], i);
     });
+    const f=snapshot.fineMask;
+    this.material.uniforms.hasFine.value=!!f;
+    if(f){
+      this.fineTexture.image.data=f.data;
+      this.fineTexture.needsUpdate=true;
+    }
     this.stateTexture.needsUpdate = true;
     this.maskTexture.needsUpdate = true;
   }
@@ -48,5 +59,5 @@ export class PaperMaterial {
     if (!(mode in DEBUG_MODES)) throw new RangeError('Chế độ debug không hợp lệ');
     this.material.uniforms.debugMode.value = DEBUG_MODES[mode];
   }
-  dispose() { this.stateTexture.dispose(); this.maskTexture.dispose(); this.material.dispose(); }
+  dispose() { this.fineTexture.dispose(); this.stateTexture.dispose(); this.maskTexture.dispose(); this.material.dispose(); }
 }

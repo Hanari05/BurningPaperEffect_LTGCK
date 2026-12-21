@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PaperMaterial } from '../effects/PaperMaterial.js';
-import { createPaperMesh } from './PaperMesh.js';
+import { CurvedPaper } from './CurvedPaper.js';
 
 export function createScene(canvas, snapshot) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -14,10 +14,11 @@ export function createScene(canvas, snapshot) {
   orbit.enablePan = false;
   orbit.minDistance = 0.25;
   orbit.maxDistance = 0.9;
-  orbit.maxPolarAngle = Math.PI / 2 - 0.08;
+  orbit.maxPolarAngle = Math.PI;
 
   const paperMaterial = new PaperMaterial(snapshot);
-  const paper = createPaperMesh(snapshot.surface, paperMaterial.material);
+  const surface = new CurvedPaper(snapshot.surface);
+  const paper = surface.buildMesh(paperMaterial.material);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(3, 3),
     new THREE.MeshStandardMaterial({ color: '#161e25', roughness: 1 }));
   ground.rotation.x = -Math.PI / 2;
@@ -32,13 +33,15 @@ export function createScene(canvas, snapshot) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioLimit));
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
-    camera.zoom = Math.min(1, camera.aspect / 0.85);
+    camera.zoom = Math.min(1, camera.aspect / 1.26);
     camera.updateProjectionMatrix();
   }
 
   function setCameraView(view) {
     if (view === 'top') camera.position.set(0, 0.54, 0.0001);
-    else camera.position.set(0.16, 0.36, 0.35);
+    else if (view === 'below') camera.position.set(0.15,-0.31,0.35);
+    else if (view === 'side') camera.position.set(0.07,0.126,0.415);
+    else camera.position.set(0.155, 0.308, 0.36);
     orbit.update();
     camera.updateMatrixWorld();
   }
@@ -48,9 +51,12 @@ export function createScene(canvas, snapshot) {
   setCameraView('angled');
   resize();
   return {
-    scene, renderer, camera, paperMaterial, paper, setCameraView,
+    scene, renderer, camera, paperMaterial, paper, surface, setCameraView,
     setPixelRatioLimit(limit) { pixelRatioLimit = limit; resize(); },
-    render() { renderer.render(scene, camera); },
+    render() {
+      grid.visible=ground.visible=camera.position.y>snapshot.surface.height+.012;
+      renderer.render(scene, camera);
+    },
     dispose() {
       observer.disconnect();
       orbit.dispose();

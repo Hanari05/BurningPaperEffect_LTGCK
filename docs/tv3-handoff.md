@@ -1,8 +1,8 @@
 # Bàn giao TV3 — pool, khói, tàn cháy và gió
 
-Tài liệu này là hướng dẫn ghép module dành cho TV1, TV2 và TV4. Mã TV3 đã có module và test; việc nối vào mô hình cháy thật và SceneController của nhóm còn do bên nhận thực hiện. Không cần trang thử riêng để tích hợp. Tài liệu này không phải báo cáo cuối môn học và không có nghĩa đã gửi mã cho các thành viên.
+Bản tích hợp C 3D dùng chung SceneController và CurvedPaper. Xem mục 3 để kiểm tra khi ghép.
 
-`npm.cmd run dev` hiện vẫn mở trang giấy tĩnh từ `index.html`/`src/main.js`. Trang `smoke-preview.html` dùng để xem riêng làn khói đã chỉnh; nó không thay cảnh tích hợp của TV4.
+`npm.cmd run dev` mở cảnh chính. Trang smoke-preview.html chỉ để thử riêng.
 
 Đọc cùng [hợp đồng dữ liệu v2.0.0](data-contract.md) và [ngân sách, tham số hạt](particle-budgets.md). Hợp đồng là nguồn chuẩn về tọa độ, đơn vị và trách nhiệm các bên.
 
@@ -89,7 +89,7 @@ function animate(timestamp) {
       throw new Error('Mô hình và SimulationClock đang lệch simTime');
     }
     const sources = surface.createSources(snapshot);
-    const context = { simTime: nextTime, snapshot, sources, wind };
+    const context = { simTime: nextTime, snapshot, sources, wind, surface };
     smoke.step(dt, context);
     embers.step(dt, context);
   });
@@ -113,17 +113,17 @@ Tạo `sources` mới ở **mỗi substep** bằng `PaperSurface.createSources(s
 
 Khi pause, `clock.advance()` không gọi callback bước; `sync()` và render vẫn chạy, nên UI/camera còn dùng được. `sync(alpha)` hiện không nội suy nhưng nhận `alpha` trong `[0,1)`; hàm không sinh hạt, tăng tuổi hoặc đổi seed.
 
-`FireEffect`/`FireLight` của TV2 không được giả định đã có. Khi TV2 bàn giao, TV4 khởi tạo chúng theo API thống nhất và ghép `step` trong cùng substep, `sync` trước lần render duy nhất; không import tệp chưa tồn tại. Không có yêu cầu tạo `ParticleSystem` để nối khói hoặc tàn.
+FireEffect và FireLight đã được ghép vào cảnh chính.
 
 ### Ghép khói với lửa trên cảnh TV4 hiện có
 
 Nhánh `feat/paper-controller` của Hân đã có `src/core/createParticleEffects.js`, `src/config/qualityPresets.js` và `SceneController`. Trong `SceneController.frame()`, mô hình chạy trước, `PaperSurface.createSources(snapshot)` tạo nguồn mới trong mỗi substep, rồi cả lửa và khói nhận cùng `context`. Giữ trình tự này. Không tạo RAF, đồng hồ hoặc danh sách nguồn riêng cho khói; `Object.values(this.effects)` đã gọi `step()` và `sync()` cho cả ba effect.
 
-`SmokeEffect.step()` tự chọn ô có `snapshot.cells[source.cellId].fireIntensity > 0` và dùng `smokeIntensity` của nguồn để tính tốc độ phát. Vì vậy ô có lửa nhưng `smokeIntensity = 0` không sinh khói; ô còn `smokeIntensity` sau khi lửa tắt cũng không sinh thêm. Hạt đã sinh tiếp tục bay và tan theo tuổi. TV4 không cần lọc nguồn hoặc nhân thêm `fireIntensity` vào rate. Để khói bám đúng lửa, Lan cần xuất `fireIntensity` và `smokeIntensity` cùng lúc tại những ô đang cháy cần có khói; cả hai dùng cùng `cellId`, `snapshot` và `surface`.
+`SmokeEffect.step()` dùng smokeIntensity độc lập với lửa. Khi giấy âm ỉ, khói vẫn sinh nếu ô còn vật liệu và smokeIntensity > 0. Truyền surface trong context để cả ba hệ dùng sampleEmission.
 
-Trong `createParticleEffects.js`, thay bộ tham số khói cũ (`80000`, `0.03`, `0.02`, tuổi `1.8–2.8`) bằng bộ tham số ở mục 2. Trong `qualityPresets.js`, có thể bắt đầu thử `smokeRate` là `8000` ở Low, `16000` ở Balanced và `24000` ở High; giữ capacity tương ứng `512`, `1024`, `1536`. Đây là mức **đề xuất chưa đo trên cảnh thật**. `createParticleEffects.js` phải dùng `preset.smokeRate`, không ghi đè bằng rate khác. Chỉ sửa defaults của `SmokeEffect.js` sẽ không thay `opacity`, `initialSize`, `growthRate` và tuổi thọ vì factory của Hân truyền chúng trực tiếp.
+Cấu hình C trong createParticleEffects.js dùng bộ thông số ở mục 2. Các mức Low, Balanced và High có smokeRate lần lượt 8.000, 16.000 và 24.000, capacity 512, 1.024 và 1.536.
 
-Nghiệm thu cùng Uy và Hân: châm một điểm, xem khói bắt đầu ở đúng vùng có lửa và không che chân lửa; tắt lửa tại ô đó, kiểm tra số hạt ngừng tăng do ô ấy rồi về 0 trong tối đa `5.5 s` mô phỏng khi không còn nguồn nào; bật gió từ 0 lên 0.05 m/s và kiểm tra lửa, khói cùng lệch theo hướng gió nhưng có thể bám gió khác mức. Đo `smoke.getStats()` ở lúc mới bén, vùng cháy rộng nhất và sau khi tắt lửa, rồi chỉnh rate/opacity theo ảnh và FPS thực tế.
+Nghiệm thu cùng Uy và Hân: châm một điểm, xem khói bắt đầu ở đúng vùng có lửa và không che chân lửa; tắt nguồn khói tại ô đó, kiểm tra số hạt ngừng tăng do ô ấy rồi về 0 trong tối đa `5.5 s` mô phỏng khi không còn nguồn nào; bật gió từ 0 lên 0.05 m/s và kiểm tra lửa, khói cùng lệch theo hướng gió nhưng có thể bám gió khác mức. Đo `smoke.getStats()` ở lúc mới bén, vùng cháy rộng nhất và sau khi tắt lửa, rồi chỉnh rate/opacity theo ảnh và FPS thực tế.
 
 ## 4. UI, đổi tab, reset và hủy cảnh
 
@@ -204,7 +204,7 @@ Lửa đọc `context.wind.sample({ x, y, z }, context.simTime)` để nhận `{
 
 ## 6. TV1: dữ liệu đầu vào phải giữ đúng hợp đồng
 
-TV1 quyết định `phase`, coverage và bốn intensity, xuất snapshot v2.0.0 đầy đủ cùng `surface`, seed và simTime. Khói dùng `smokeIntensity` để tính rate nhưng chỉ sinh mới ở ô có `fireIntensity > 0`; tàn dùng `emberIntensity`. Không nhân `frontIntensity` lần nữa.
+TV1 quyết định `phase`, coverage và bốn intensity, xuất snapshot v2.0.0 đầy đủ cùng `surface`, seed và simTime. Khói dùng `smokeIntensity` để tính rate độc lập với fireIntensity; tàn dùng `emberIntensity`. Không nhân `frontIntensity` lần nữa.
 
 ```text
 rate = maxRatePerM2 × areaM2 × coverage × intensity
@@ -212,7 +212,7 @@ rate = maxRatePerM2 × areaM2 × coverage × intensity
 
 `areaM2` là diện tích ô chưa nhân coverage; intensity là cường độ trên phần vật liệu còn lại. Coverage chỉ nhân một lần. `PaperSurface` đã thực hiện ánh xạ vị trí/diện tích đúng quy ước +X/+Z; effect không tự mô phỏng cháy lan hoặc quyết định mất giấy.
 
-Nguồn chỉ đến từ ô còn vật liệu có intensity hoạt động. Ô `gone` có coverage, vật liệu, nhiệt và các intensity bằng 0. Khi lửa tại ô tắt, khói mới ngừng sinh; khói đã sinh vẫn bay và tan theo tuổi. Nguồn biến mất không xóa hạt đã sinh. TV1 không đưa hạt, mesh hoặc đối tượng Three.js vào snapshot.
+Nguồn chỉ đến từ ô còn vật liệu có intensity hoạt động. Ô `gone` có coverage, vật liệu, nhiệt và các intensity bằng 0. Khi smokeIntensity tại ô về 0, khói mới ngừng sinh; khói đã sinh vẫn bay và tan theo tuổi. Nguồn biến mất không xóa hạt đã sinh. TV1 không đưa hạt, mesh hoặc đối tượng Three.js vào snapshot.
 
 ## 7. Kiểm tra trước khi ghép
 
@@ -226,6 +226,6 @@ npm.cmd run build
 
 Các test TV3 kiểm tra capacity/thu hồi, reset, hướng gió và seed, emission theo diện tích/coverage/intensity, độ mịn lưới/FPS, nguồn mất, không backlog, vòng đời khói/tàn, buffer và dispose. Test Node không biên dịch shader bằng WebGL và không chứng minh mô hình cháy thật đã ghép thành công. Build hiện đóng gói đường chạy chính; module chưa được import vào cảnh chính thì thành công của build chưa xác nhận phần tích hợp TV3.
 
-TV4 cần nghiệm thu trên cảnh chung: thấy cả hai effect; không phát tại lỗ; ô không có lửa không sinh khói mới; tắt nguồn còn hạt cũ; pause/timeScale/reset/đổi tab đúng; gió bốn hướng với speed 0 và 0.5, gust 0 và 1; không có lỗi shader. Cho cả hai hệ chạy để làm nóng tài nguyên, ghi baseline `renderer.info`, reset **10 lần**, dựng hình trở lại cùng điều kiện rồi so số geometry/texture/program. Số lượng ổn định chỉ chứng minh các bộ đếm đó không tăng trong phép thử, không phải số MB VRAM hoặc bằng chứng hết mọi rò bộ nhớ.
+TV4 cần nghiệm thu trên cảnh chung: thấy cả hai effect; không phát tại lỗ; ô âm ỉ còn smokeIntensity vẫn sinh khói; tắt nguồn còn hạt cũ; pause/timeScale/reset/đổi tab đúng; gió bốn hướng với speed 0 và 0.5, gust 0 và 1; không có lỗi shader. Cho cả hai hệ chạy để làm nóng tài nguyên, ghi baseline `renderer.info`, reset **10 lần**, dựng hình trở lại cùng điều kiện rồi so số geometry/texture/program. Số lượng ổn định chỉ chứng minh các bộ đếm đó không tăng trong phép thử, không phải số MB VRAM hoặc bằng chứng hết mọi rò bộ nhớ.
 
 Giới hạn hiện tại: khói là billboard xấp xỉ, chưa có solver chất lưu hoặc sắp xếp từng hạt trong suốt; tàn dùng gia tốc quy ước, chưa có khối lượng/nhiệt độ vật lý, va chạm giấy, nảy hoặc tro đọng. `sync()` chưa nội suy. Báo cáo chương TV3 và PDF cuối vẫn chờ yêu cầu riêng; không coi tài liệu bàn giao này là báo cáo hoàn chỉnh.

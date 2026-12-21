@@ -15,7 +15,7 @@ export class SceneController {
     this.settings = { paused: DEFAULT_RUNTIME.paused, timeScale: DEFAULT_RUNTIME.timeScale };
     this.commands = [];
     this.snapshot = this.readSnapshot(0, true);
-    this.surface = new PaperSurface(this.snapshot.surface);
+    this.surface = view.surface ?? new PaperSurface(this.snapshot.surface);
     this.mask = new PaperMask(this.snapshot);
     this.sources = this.surface.createSources(this.snapshot);
     this.setQuality(DEFAULT_QUALITY);
@@ -44,6 +44,7 @@ export class SceneController {
   }
 
   syncPaper() {
+    this.surface.syncMesh?.();
     this.view.paperMaterial.sync(this.snapshot);
     this.mask.sync(this.snapshot);
   }
@@ -108,7 +109,7 @@ export class SceneController {
       this.model.step(dt);
       this.snapshot = this.readSnapshot(nextTime);
       if (!this.preview) this.sources = this.surface.createSources(this.snapshot);
-      const context = { simTime: nextTime, snapshot: this.snapshot, sources: this.sources, wind: this.wind };
+      const context = { simTime: nextTime, snapshot: this.snapshot, sources: this.sources, wind: this.wind, surface: this.surface };
       for (const effect of effects) effect.step(dt, context);
     });
     if (tick.steps > 0 && !this.preview) this.syncPaper();

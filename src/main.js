@@ -34,7 +34,7 @@ function showError(error) {
 }
 
 try {
-  const model = new CombustionModel({ surface: DEFAULT_SURFACE, seed: DEFAULT_RUNTIME.seed });
+  const model = new CombustionModel({ surface: DEFAULT_SURFACE, seed: DEFAULT_RUNTIME.seed, parameters: { maskSubdivision: 8 } });
   const snapshot = assertSnapshot(model.getSnapshot());
   view = createScene(canvas, snapshot);
   const { scene, camera, paper } = view;

@@ -1,3 +1,7 @@
+uniform sampler2D fineMap;
+uniform bool hasFine;
+uniform vec2 fineSize;
+varying vec3 sheetNormal;
 uniform sampler2D stateMap;
 uniform sampler2D maskMap;
 uniform vec2 gridSize;
@@ -34,7 +38,8 @@ float paperNoise(vec2 p) {
 }
 
 // Smooth material state without changing the hole mask.
-vec4 sampleSmoothState(vec2 uv, vec4 fallbackState) {
+vec4 sampleSmoothState(vec2 uv, vec4 fallbackState, out vec2 warmth) {
+  warmth=vec2(0.0);
   vec2 p = clamp(uv, 0.0, 1.0) * gridSize - 0.5;
 
   vec2 base = floor(p);
@@ -77,12 +82,14 @@ vec4 sampleSmoothState(vec2 uv, vec4 fallbackState) {
           sampleUv
         ) * weight;
 
+        warmth+=neighborMask.gb*weight;
         totalWeight += weight;
       }
     }
   }
 
   if (totalWeight > 0.0001) {
+    warmth/=totalWeight;
     return result / totalWeight;
   }
 
@@ -105,7 +112,7 @@ void main() {
   // R: coverage, G: front, B: glow, A: phase
 
   // Preserve the shared material presence rule.
-  if (mask.r * 255.0 < coverageCutoffByte + 0.5) {
+  if (hasFine ? texture2D(fineMap,vUv).r < 0.5 : mask.r * 255.0 < coverageCutoffByte + 0.5) {
     discard;
   }
 
@@ -131,15 +138,16 @@ void main() {
   color += (fiber - 0.5) * 0.045;
 
   // Smooth visual material transitions only.
-vec4 visualState = sampleSmoothState(vUv, state);
+vec2 warmth;
+vec4 visualState = sampleSmoothState(vUv, state, warmth);
 
 float heat = visualState.r;
 float charAmount = visualState.g;
 float ashAmount = visualState.b;
 float fuel = visualState.a;
 
-  float front = mask.g;
-  float glow = mask.b;
+  float front = warmth.x;
+  float glow = warmth.y;
 
   // 1. Scorched paper with organic edge variation.
 
@@ -278,248 +286,24 @@ float ashVariation = mix(
   );
 
 
-// 4. Organic charred fringe around actual burn holes.
-
-// Local coordinates inside the current grid cell.
-vec2 localCellUv = fract(
-    clamp(vUv, 0.0, 1.0) * gridSize
-);
-
-// Distance from the current pixel to a missing-material neighbor.
-float holeEdgeDistance = 2.0;
-
-vec2 neighborCell;
-vec2 neighborUv;
-float neighborCoverage;
-
-// Left neighbor.
-if (cell.x > 0.0) {
-    neighborCell = cell - vec2(1.0, 0.0);
-    neighborUv = (neighborCell + 0.5) / gridSize;
-
-    neighborCoverage = texture2D(
-        maskMap,
-        neighborUv
-    ).r;
-
-    if (
-        neighborCoverage * 255.0
-        < coverageCutoffByte + 0.5
-    ) {
-        holeEdgeDistance = min(
-            holeEdgeDistance,
-            localCellUv.x
-        );
-    }
+// Sample the same binary sheet as picking. Extra taps affect color only.
+vec2 texel=1.0/fineSize;
+float lost=0.0;
+if(hasFine){
+  for(int i=0;i<8;i++){
+    float phi=float(i)*.785398;
+    vec2 stepUV=vec2(cos(phi),sin(phi))*texel;
+    lost+=(1.0-texture2D(fineMap,vUv+stepUV*1.25).r)*.085;
+    lost+=(1.0-texture2D(fineMap,vUv+stepUV*3.0).r)*.04;
+  }
 }
-
-// Right neighbor.
-if (cell.x < gridSize.x - 1.0) {
-    neighborCell = cell + vec2(1.0, 0.0);
-    neighborUv = (neighborCell + 0.5) / gridSize;
-
-    neighborCoverage = texture2D(
-        maskMap,
-        neighborUv
-    ).r;
-
-    if (
-        neighborCoverage * 255.0
-        < coverageCutoffByte + 0.5
-    ) {
-        holeEdgeDistance = min(
-            holeEdgeDistance,
-            1.0 - localCellUv.x
-        );
-    }
-}
-
-// Back neighbor.
-if (cell.y > 0.0) {
-    neighborCell = cell - vec2(0.0, 1.0);
-    neighborUv = (neighborCell + 0.5) / gridSize;
-
-    neighborCoverage = texture2D(
-        maskMap,
-        neighborUv
-    ).r;
-
-    if (
-        neighborCoverage * 255.0
-        < coverageCutoffByte + 0.5
-    ) {
-        holeEdgeDistance = min(
-            holeEdgeDistance,
-            localCellUv.y
-        );
-    }
-}
-
-// Front neighbor.
-if (cell.y < gridSize.y - 1.0) {
-    neighborCell = cell + vec2(0.0, 1.0);
-    neighborUv = (neighborCell + 0.5) / gridSize;
-
-    neighborCoverage = texture2D(
-        maskMap,
-        neighborUv
-    ).r;
-
-    if (
-        neighborCoverage * 255.0
-        < coverageCutoffByte + 0.5
-    ) {
-        holeEdgeDistance = min(
-            holeEdgeDistance,
-            1.0 - localCellUv.y
-        );
-    }
-}
-
-// --------------------------------------------------
-// DIAGONAL NEIGHBORS
-// --------------------------------------------------
-
-// Back-left corner.
-if (cell.x > 0.0 && cell.y > 0.0) {
-    neighborCell = cell + vec2(-1.0, -1.0);
-    neighborUv = (neighborCell + 0.5) / gridSize;
-
-    neighborCoverage = texture2D(
-        maskMap,
-        neighborUv
-    ).r;
-
-    if (
-        neighborCoverage * 255.0
-        < coverageCutoffByte + 0.5
-    ) {
-        holeEdgeDistance = min(
-            holeEdgeDistance,
-            length(localCellUv)
-        );
-    }
-}
-
-// Back-right corner.
-if (
-    cell.x < gridSize.x - 1.0 &&
-    cell.y > 0.0
-) {
-    neighborCell = cell + vec2(1.0, -1.0);
-    neighborUv = (neighborCell + 0.5) / gridSize;
-
-    neighborCoverage = texture2D(
-        maskMap,
-        neighborUv
-    ).r;
-
-    if (
-        neighborCoverage * 255.0
-        < coverageCutoffByte + 0.5
-    ) {
-        holeEdgeDistance = min(
-            holeEdgeDistance,
-            length(
-                vec2(
-                    1.0 - localCellUv.x,
-                    localCellUv.y
-                )
-            )
-        );
-    }
-}
-
-// Front-left corner.
-if (
-    cell.x > 0.0 &&
-    cell.y < gridSize.y - 1.0
-) {
-    neighborCell = cell + vec2(-1.0, 1.0);
-    neighborUv = (neighborCell + 0.5) / gridSize;
-
-    neighborCoverage = texture2D(
-        maskMap,
-        neighborUv
-    ).r;
-
-    if (
-        neighborCoverage * 255.0
-        < coverageCutoffByte + 0.5
-    ) {
-        holeEdgeDistance = min(
-            holeEdgeDistance,
-            length(
-                vec2(
-                    localCellUv.x,
-                    1.0 - localCellUv.y
-                )
-            )
-        );
-    }
-}
-
-// Front-right corner.
-if (
-    cell.x < gridSize.x - 1.0 &&
-    cell.y < gridSize.y - 1.0
-) {
-    neighborCell = cell + vec2(1.0, 1.0);
-    neighborUv = (neighborCell + 0.5) / gridSize;
-
-    neighborCoverage = texture2D(
-        maskMap,
-        neighborUv
-    ).r;
-
-    if (
-        neighborCoverage * 255.0
-        < coverageCutoffByte + 0.5
-    ) {
-        holeEdgeDistance = min(
-            holeEdgeDistance,
-            length(
-                vec2(
-                    1.0 - localCellUv.x,
-                    1.0 - localCellUv.y
-                )
-            )
-        );
-    }
-}
-
-
-// Irregular variation along the charred edge.
-float holeEdgeNoise = paperNoise(
-    vUv * gridSize * 1.5 +
-    vec2(19.7, 8.3)
-);
-
-float edgeVariation =
-    (holeEdgeNoise - 0.5) * 0.10;
-
-// Soft charred fringe.
-float holeEdgeFactor = 1.0 - smoothstep(
-    0.08 + edgeVariation,
-    0.48 + edgeVariation,
-    holeEdgeDistance
-);
-
-// Dark brown to charcoal transition.
-vec3 charEdgeColor = mix(
-    vec3(0.25, 0.105, 0.035),
-    vec3(0.035, 0.022, 0.014),
-    holeEdgeNoise
-);
-
-// Apply only to surviving material near actual holes.
-color = mix(
-    color,
-    charEdgeColor,
-    holeEdgeFactor * 0.72
-);
-
-
+float fringe=smoothstep(.01,.42,lost);
+color=mix(color,vec3(.027,.012,.006),fringe*.91);
+vec3 N=normalize(sheetNormal)*(gl_FrontFacing?1.0:-1.0);
+float light=dot(N,normalize(vec3(-.56,.74,-.40)));
+color*=clamp(.59+.51*light,.36,1.04);
+color*=1.0-.50*(1.0-fuel);
+color+=vec3(1.0,.11,.006)*fringe*glow*(.95+.75*fineGrain);
   // 4. Hot edge and glowing material.
 
 // Concentrate brightness around the active burn front.
@@ -543,7 +327,7 @@ vec3 hotEdgeColor = mix(
 );
 
 color += emberColor * residualGlow;
-color += hotEdgeColor * edgeGlow * 0.85;
+color += hotEdgeColor * edgeGlow * (0.08+0.44*fuel)*(0.6+0.65*scorchDetail);
 
   // Preserve all existing debug modes.
   float value = 0.0;

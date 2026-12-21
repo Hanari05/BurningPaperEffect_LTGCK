@@ -97,6 +97,7 @@ export class FireEffect {
 
         // Store source information for each fire particle.
         this.particleCellIds = new Int32Array(capacity);
+        this.anchorsUV = new Float64Array(capacity*2);
         this.birthIntensities = new Float32Array(capacity);
 
         // Three crossed planes for each fire particle.
@@ -324,7 +325,9 @@ export class FireEffect {
     }
 
     // Khoi tao mot hat lua.
-    _spawnParticle(source, snapshot) {
+    _spawnParticle(source, snapshot, surface) {
+        const point=surface?.sampleEmission?.(source.cellId,()=>this._random());
+        if(surface?.sampleEmission && !point)return false;
         const id = this.pool.acquire();
 
         if (id === -1) {
@@ -343,6 +346,12 @@ export class FireEffect {
         this.particleCellIds[id] = source.cellId;
         this.birthIntensities[id] = intensity;
 
+        if(point){
+          this.anchorsUV[id*2]=point.u;this.anchorsUV[id*2+1]=point.v;
+          a.x[id]=point.position.x+point.normal.x*p.normalOffset;
+          a.y[id]=point.position.y+point.normal.y*p.normalOffset;
+          a.z[id]=point.position.z+point.normal.z*p.normalOffset;
+        }else{
         const cellWidth =
             snapshot.surface.length /
             snapshot.surface.cols;
@@ -376,6 +385,7 @@ export class FireEffect {
             offsetZ +
             source.normal.z * p.normalOffset;
 
+        }
         // Store the fixed flame base by pool slot. GPU buffers are packed later in sync().
         const anchorOffset = id * 3;
         this.anchorPositions[anchorOffset] = a.x[id];
@@ -472,7 +482,7 @@ export class FireEffect {
 
             this._spawnParticle(
                 source,
-                context.snapshot
+                context.snapshot, context.surface
             );
         }
     }
@@ -517,6 +527,16 @@ export class FireEffect {
             1 - Math.exp(-p.windResponse * dt);
 
         this.pool.forEachAlive(id => {
+            if(context.surface?.sampleAtUV){
+              const pt=context.surface.sampleAtUV(this.anchorsUV[id*2],this.anchorsUV[id*2+1]);
+              if(!pt.present){this.pool.release(id);return;}
+              for(let j=0;j<3;j++){
+                const axis='xyz'[j],k=id*3+j;
+                const value=pt.position[axis]+pt.normal[axis]*p.normalOffset;
+                a[axis][id]+=value-this.anchorPositions[k];
+                this.anchorPositions[k]=value;
+              }
+            }
             a.age[id] += dt;
 
             // Thu hoi hat het tuoi.

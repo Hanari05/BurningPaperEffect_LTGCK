@@ -16,7 +16,7 @@ export class ParticleEmitter {
     this.reset({ seed });
   }
 
-  emit(dt, { snapshot, sources, available, maxRatePerM2, normalOffset }, initialize) {
+  emit(dt, { snapshot, sources, surface, available, maxRatePerM2, normalOffset }, initialize) {
     const weighted = [];
     let totalWeight = 0;
     for (const source of sources) {
@@ -36,6 +36,13 @@ export class ParticleEmitter {
     for (let birth = 0; birth < accepted; birth++) {
       const choice = this.random() * totalWeight;
       const source = weighted.find(entry => choice < entry.cumulative).source;
+      if(surface?.sampleEmission){
+        const point=surface.sampleEmission(source.cellId,this.random);
+        if(!point){this.missedSamples++;continue;}
+        const {position:p,normal:n}=point;
+        initialize({x:p.x+n.x*normalOffset,y:p.y+n.y*normalOffset,z:p.z+n.z*normalOffset},this.random);
+        continue;
+      }
       const position = {
         x: source.position.x + (this.random() - 0.5) * length / cols + source.normal.x * normalOffset,
         y: source.position.y + source.normal.y * normalOffset,
@@ -51,5 +58,6 @@ export class ParticleEmitter {
     this._randomState = (seed ^ this.salt) >>> 0;
     this._birthBudget = 0;
     this.droppedBirths = 0;
+    this.missedSamples=0;
   }
 }

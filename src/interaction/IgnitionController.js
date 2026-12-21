@@ -31,7 +31,8 @@ export class IgnitionController {
       ndc.set(2 * x - 1, 1 - 2 * y);
       camera.updateMatrixWorld();
       raycaster.setFromCamera(ndc, camera);
-      this.selectUV(raycaster.intersectObject(paper)[0]?.uv);
+      const hits=raycaster.intersectObject(paper);
+      this.selectUV((hits.find(hit=>mask.sample(hit.uv.x,hit.uv.y).present) ?? hits[0])?.uv);
     }, { signal });
 
     this.mask = mask;

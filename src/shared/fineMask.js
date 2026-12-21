@@ -127,7 +127,9 @@ export class FinePaperMask {
         // Kéo giãn tương phản fBM + hạt mịn cục bộ để ngưỡng phủ đủ [0.02, 0.96] trong từng ô.
         const macro = sampleFbm2D(u, v, maskSeed, 14, 3);
         const stretched = Math.max(0, Math.min(1, (macro - 0.28) / 0.44));
-        const micro = hash2D(mx, my, maskSeed);
+        const micro = this.subdivision>=8
+          ? sampleFbm2D(u,v,maskSeed ^ 12345,48,3)
+          : hash2D(mx,my,maskSeed);
         this.thresholds[rowOffset + mx] = 0.02 + 0.94 * (0.72 * stretched + 0.28 * micro);
       }
     }
@@ -179,7 +181,7 @@ export class FinePaperMask {
 
     if (!anyDirty) return 0;
 
-    let depletedCount = 0;
+    const depleted = [];
     const invSub = 1 / subdivision;
 
     for (let row = 0; row < gridRows; row += 1) {
@@ -240,14 +242,14 @@ export class FinePaperMask {
 
         presentCounts[id] = alive;
         if (alive === 0) {
-          prevCoverage[id] = 0;
-          depletedCount += 1;
-          if (onCellDepleted) onCellDepleted(id);
+          depleted.push(id);
         }
       }
     }
 
-    return depletedCount;
+    // Leave the old coverage cached so the next sync visits neighbors of depleted cells.
+    if(onCellDepleted)for(const id of depleted)onCellDepleted(id);
+    return depleted.length;
   }
 
   isPresentAtUV(u, v) {

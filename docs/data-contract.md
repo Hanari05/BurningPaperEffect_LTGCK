@@ -1,6 +1,6 @@
 # Hợp đồng dữ liệu
 
-**Phiên bản: 2.0.0. Đối tượng: một tờ giấy phẳng, cố định.** Hợp đồng này thay thế v1.0.0 của bộ khung vật liệu trước. Lửa, khói, than hồng, vòng đời hạt và phối hợp hiệu ứng vẫn là yêu cầu Level 3.
+**Phiên bản: 2.0.0. Đối tượng: một tờ giấy có lưới nhiệt UV cố định và mặt hiển thị cong.** Hợp đồng này thay thế v1.0.0 của bộ khung vật liệu trước. Lửa, khói, than hồng, vòng đời hạt và phối hợp hiệu ứng vẫn là yêu cầu Level 3.
 
 Đây là mô hình đồ họa game xấp xỉ, không phải mô phỏng hóa học chính xác. Heat không phải độ C. Các từ **phải/không được** là quy tắc kết nối; ngưỡng và tham số ghi gợi ý có thể hiệu chỉnh trong phạm vi đã công bố.
 
@@ -85,7 +85,7 @@ Front không phải toàn bộ đường bao hình học của giấy. Chỉ ph�
 | unburned | Giấy còn nguyên/chưa đủ nóng |
 | heating | Đang nóng lên nhưng chưa có lửa |
 | flaming | Cháy có lửa tại vùng chuyển tiếp |
-| smoldering | Than hóa/âm ỉ, có thể còn tín hiệu smokeIntensity và glow; fireIntensity=0. Khói đã sinh tiếp tục bay, không sinh hạt mới tại ô này. |
+| smoldering | Than hóa/âm ỉ, có thể còn tín hiệu smokeIntensity và glow; fireIntensity=0. Khói tiếp tục sinh khi smokeIntensity > 0. |
 | cooling | Phản ứng không còn tự duy trì; nhiệt và hiệu ứng giảm |
 | spent | Còn vật liệu trơ/tro nhưng đã nguội; front và bốn intensity bằng 0 |
 | gone | Đã mất vật liệu; coverage, heat, fuel, char, ash, front và bốn intensity đều bằng 0 |
@@ -179,7 +179,7 @@ births = Math.floor(birthBudget);
 birthBudget -= births;
 ```
 
-Khói chỉ áp dụng rate này tại ô có `fireIntensity > 0`; lửa tắt thì ngừng sinh khói mới, còn hạt đã sinh tiếp tục bay và tan. Thay smokeIntensity bằng fireIntensity/emberIntensity tương ứng cho hệ khác. Không nhân coverage hoặc front thêm lần nữa trong intensity; không dùng số hạt/frame. Quy tắc này giúp giữ tổng rate khi đổi độ mịn lưới trong trường intensity đồng đều. Ánh sáng tổng cũng dùng trọng số areaM2*coverage.
+Khói sinh theo smokeIntensity độc lập với fireIntensity. Khi nguồn khói tắt, hạt cũ bay tiếp đến hết tuổi. Thay smokeIntensity bằng fireIntensity/emberIntensity tương ứng cho hệ khác. Không nhân coverage hoặc front thêm lần nữa trong intensity; không dùng số hạt/frame. Quy tắc này giúp giữ tổng rate khi đổi độ mịn lưới trong trường intensity đồng đều. Ánh sáng tổng cũng dùng trọng số areaM2*coverage.
 
 Ngân sách phần lẻ thuộc effect. Có thể tích lũy tổng rồi chọn nguồn theo trọng số, hoặc giữ phần lẻ theo cell kể cả khi nguồn tạm tắt. Không xả backlog sinh hạt bị bỏ vì vượt capacity. Khi sources rỗng hoặc lửa tại ô tắt, vẫn cập nhật hạt cũ. Hạt lửa hết đời không mặc định đổi thành khói.
 
@@ -312,7 +312,7 @@ Fixture chung: docs/fixtures/paper-snapshot.v2.json, 12×8, đủ bảy phase, g
 - [ ] Gone không phát hiệu ứng, truyền nhiệt qua vật liệu hoặc xuất hiện lại trước reset.
 - [ ] Fuel=0 chưa bắt buộc coverage=0; còn than có thể âm ỉ, còn tro có thể che nền.
 - [ ] Viền lạnh không phát sáng/lửa; lửa xuất hiện từ vùng front đang hoạt động.
-- [ ] Khói chỉ phát khi fireIntensity>0; khi lửa tắt, hạt cũ sống tiếp đến hết tuổi.
+- [ ] Ô còn giấy có smokeIntensity > 0 vẫn phát khói dù không còn lửa.
 - [ ] Gió đúng bốn hướng; pause/timeScale/reset/tab đúng mục 13.
 - [ ] Tăng độ mịn lưới không tự nhân tổng rate; coverage chỉ tính một lần.
 - [ ] 30/60/120 FPS cho thời gian và lượng phát tương đương khi chưa quá tải.
@@ -329,9 +329,9 @@ Thay đổi so với bộ khung trước: LogSurface -> PaperSurface; LogMateria
 
 Mọi thay đổi schema phải sửa cùng contract, JSDoc, fixture, validator và bên sử dụng, được TV1 và ít nhất một người nhận dữ liệu duyệt. So khớp phiên bản chính xác; không bỏ qua lỗi version. Thêm trường công khai nâng minor; đổi tên/đơn vị/ý nghĩa nâng major. Sửa văn phong không đổi schema không cần nâng version.
 
-Giới hạn bắt buộc: giấy phẳng, cố định; chưa có cơ học cong/rách/tách mảnh, chất lưu, oxy/nước/độ ẩm. Tro rơi, smoke ribbon và glow hậu kỳ là mở rộng sau khi các chức năng chính hoàn thiện.
+CurvedPaper biến dạng theo nhiệt và mức tiêu hao vật liệu. Chưa mô phỏng cơ học rách, tách mảnh, chất lưu hay độ ẩm. Tro rơi, smoke ribbon và glow hậu kỳ là mở rộng sau khi các chức năng chính hoàn thiện.
 
-## 16. Quy tắc mở rộng (Cải thiện lần 2 — TV1 đề xuất, chờ Hân/Uy/Diệp review đồng bộ)
+## 16. Quy tắc mở rộng (bản tích hợp C 3D)
 
 Các bổ sung dưới đây giữ nguyên `contractVersion: '2.0.0'` và 7 `phase` để tương thích ngược với fixture/shader hiện tại; nếu cả nhóm chốt bắt buộc trong schema chung sẽ nâng lên `2.1.0` đồng bộ validator, fixture và test.
 
@@ -349,8 +349,8 @@ Các bổ sung dưới đây giữ nguyên `contractVersion: '2.0.0'` và 7 `pha
 ### 16.2 Tín hiệu kết thúc mô phỏng (`CombustionModel.hasPendingActivity()`)
 - Trả `true` khi mô hình còn nguồn châm ngoài đang hoạt động, còn ô đang phản ứng (`flaming`/`smoldering`), còn nhiệt/khói/ánh than dư (`heating`/`cooling` có `heat >= heatingThreshold` hoặc bất kỳ intensity `> 0`); trả `false` khi toàn bộ tờ giấy chỉ còn `unburned`/`spent`/`gone` đã nguội và hết nguồn châm.
 
-### 16.3 Mặt giấy cong & điểm sinh hợp lệ (đề xuất phối hợp TV4/TV2/TV3)
-- Khi TV4 nâng cấp từ giấy phẳng sang mặt giấy cong:
+### 16.3 Mặt giấy cong & điểm sinh hợp lệ (phương án C)
+- Cảnh chính dùng CurvedPaper và mask 512 × 384 (subdivision 8). Lưới nhiệt vẫn là 64 × 48.
   - `surface.sampleAtUV(u, v)` trả `{ position, normal, present }`.
   - `surface.sampleEmission(cellId, random)` trả điểm sinh hợp lệ trên phần còn giấy của ô (tôn trọng `fineMask`) hoặc `null`.
   - `StepContext` truyền kèm `surface` để `FireEffect`, `SmokeEffect`, `EmberEffect` gọi chung khi sinh hạt.
