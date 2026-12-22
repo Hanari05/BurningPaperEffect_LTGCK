@@ -119,9 +119,21 @@ FireEffect và FireLight đã được ghép vào cảnh chính.
 
 Nhánh `feat/paper-controller` của Hân đã có `src/core/createParticleEffects.js`, `src/config/qualityPresets.js` và `SceneController`. Trong `SceneController.frame()`, mô hình chạy trước, `PaperSurface.createSources(snapshot)` tạo nguồn mới trong mỗi substep, rồi cả lửa và khói nhận cùng `context`. Giữ trình tự này. Không tạo RAF, đồng hồ hoặc danh sách nguồn riêng cho khói; `Object.values(this.effects)` đã gọi `step()` và `sync()` cho cả ba effect.
 
-`SmokeEffect.step()` dùng smokeIntensity độc lập với lửa. Khi giấy âm ỉ, khói vẫn sinh nếu ô còn vật liệu và smokeIntensity > 0. Truyền surface trong context để cả ba hệ dùng sampleEmission.
+`SmokeEffect.step()` dùng smokeIntensity độc lập với lửa. Khi giấy âm ỉ, khói vẫn sinh nếu ô còn vật liệu và smokeIntensity > 0. Truyền surface trong context để cả ba hệ dùng sampleEmission. Khói mới tăng độ xoáy chậm trong 1,8 s đầu và dùng biên độ xoáy mặc định 0,004 m/s; giữ `riseSpeed = 0.024` m/s do factory truyền cho đến khi kiểm tra hình ảnh trên cảnh chung. Trước khi đánh giá khói nghiêng, đặt gió và giật về 0 rồi reset: cảnh mở mặc định với gió 0,05 m/s, còn hạt cũ giữ vận tốc đã nhận trước đó.
+
+Fade-in của hạt khói nay hoàn tất trong 1% tuổi thọ thay vì 8%. Với ca châm tâm seed 2026 và preset Balanced, phép đo Node cho thấy hạt khói đầu tiên vẫn sinh ở 1,20 s mô phỏng nhưng đạt ngưỡng alpha 0,015 ngay ở 1,20 s (trước đây khoảng 1,32 s). Lửa bắt đầu ở khoảng 0,47 s; phần trễ còn lại do rate nguồn khói ở đầu lượt, không thuộc fade-in. Không đổi công thức phát, dữ liệu mô hình hay preset của Hân.
 
 Cấu hình C trong createParticleEffects.js dùng bộ thông số ở mục 2. Các mức Low, Balanced và High có smokeRate lần lượt 8.000, 16.000 và 24.000, capacity 512, 1.024 và 1.536.
+
+Đo Node trên ca D hai điểm châm cho thấy Balanced 16.000 đạt đỉnh 1.024 và bỏ 185 lượt; thử 12.000 đạt đỉnh 902, không bỏ lượt. TV3 đề xuất Hân thử 12.000 trong `qualityPresets.js` cho Balanced rồi đối chiếu ảnh/FPS trên cảnh chung trước khi chốt. Xem bảng số liệu ở [ngân sách hạt](particle-budgets.md).
+
+`SmokeEffect.getStats()` và `EmberEffect.getStats()` nay có `missedSamples` bên cạnh `alive`, `capacity`, `droppedBirths`. `missedSamples` tăng khi mask mịn không còn điểm sinh hợp lệ trong ô được chọn; `droppedBirths` chỉ tăng khi pool đầy. Không phát bù các lượt này. TV4 có thể đưa hai trường vào thống kê/debug và kiểm tra chúng về 0 sau reset. Tên trường là `missedSamples` ở cả hai effect.
+
+Ảnh so sánh cùng nguồn đứng yên, seed 2026, sau khoảng 7 s trên Edge headless: [gió 0](images/particles/smoke-calm.png) và [gió 0,05 m/s](images/particles/smoke-wind.png). Trang thử dùng 64/62 hạt tại hai thời điểm chụp; đây là ảnh kiểm tra hướng và hình khói, không phải phép đo FPS của cảnh tích hợp. Gió trong trang thử hướng +Z; xem từ trên để xác nhận hướng thế giới khi đánh giá trên cảnh chính.
+
+Clip 5 s cùng nguồn thử: [gió 0](images/particles/smoke-calm.webm) và [gió 0,05 m/s](images/particles/smoke-wind.webm). Clip ghi trực tiếp canvas bằng MediaRecorder trên Edge headless sau 2 s khởi động.
+
+Trên cảnh chung phương án C, ảnh [gió 0](images/particles/integrated-calm.png) và [gió 0,05 m/s theo +X](images/particles/integrated-wind.png) được chụp bằng Edge headless ở cửa sổ 1000×800 sau khi châm tâm. Lần chụp gió 0 ở 11,57 s mô phỏng có 981/1024 khói, 0 lượt bỏ vì đầy, báo 144,0 FPS và 2,70 ms CPU/khung; lần gió 0,05 ở 13,02 s có 1000/1024 khói, 0 lượt bỏ, báo 144,1 FPS và 2,11 ms CPU/khung. Đây là hai thời điểm quan sát, chưa phải FPS trung vị hay phép đo GPU trên máy trình diễn; nguồn lửa đang lan nên không dùng ảnh này để đo riêng độ lệch của một hạt.
 
 Nghiệm thu cùng Uy và Hân: châm một điểm, xem khói bắt đầu ở đúng vùng có lửa và không che chân lửa; tắt nguồn khói tại ô đó, kiểm tra số hạt ngừng tăng do ô ấy rồi về 0 trong tối đa `5.5 s` mô phỏng khi không còn nguồn nào; bật gió từ 0 lên 0.05 m/s và kiểm tra lửa, khói cùng lệch theo hướng gió nhưng có thể bám gió khác mức. Đo `smoke.getStats()` ở lúc mới bén, vùng cháy rộng nhất và sau khi tắt lửa, rồi chỉnh rate/opacity theo ảnh và FPS thực tế.
 

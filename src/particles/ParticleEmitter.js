@@ -36,11 +36,12 @@ export class ParticleEmitter {
     for (let birth = 0; birth < accepted; birth++) {
       const choice = this.random() * totalWeight;
       const source = weighted.find(entry => choice < entry.cumulative).source;
+      const cell = snapshot.cells[source.cellId];
       if(surface?.sampleEmission){
         const point=surface.sampleEmission(source.cellId,this.random);
         if(!point){this.missedSamples++;continue;}
         const {position:p,normal:n}=point;
-        initialize({x:p.x+n.x*normalOffset,y:p.y+n.y*normalOffset,z:p.z+n.z*normalOffset},this.random);
+        initialize({x:p.x+n.x*normalOffset,y:p.y+n.y*normalOffset,z:p.z+n.z*normalOffset},this.random,cell);
         continue;
       }
       const position = {
@@ -48,7 +49,7 @@ export class ParticleEmitter {
         y: source.position.y + source.normal.y * normalOffset,
         z: source.position.z + (this.random() - 0.5) * width / rows + source.normal.z * normalOffset,
       };
-      initialize(position, this.random);
+      initialize(position, this.random,cell);
     }
   }
 

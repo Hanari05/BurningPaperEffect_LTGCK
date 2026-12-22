@@ -35,7 +35,12 @@ try {
       smokeIntensity: active ? 0.4 : 0, glowIntensity: 0, emberIntensity: 0 };
   });
   const snapshot = { surface: surfaceConfig, cells, simTime: 0 };
-  const wind = new WindField({ speed: 0, angleDeg: 90, seed: 2026 });
+  const requestedWind = Number(new URLSearchParams(location.search).get('wind') ?? 0);
+  const initialWind = Number.isFinite(requestedWind) && requestedWind >= 0 && requestedWind <= 0.2
+    ? requestedWind : 0;
+  document.querySelector('#wind').value = String(initialWind);
+  document.querySelector('#wind-value').textContent = initialWind.toFixed(2);
+  const wind = new WindField({ speed: initialWind, angleDeg: 90, seed: 2026 });
   const smoke = new SmokeEffect({ scene, seed: 2026, capacity: 1024, parameters: {
     maxRatePerM2: 8000, opacity: 0.065, initialSize: 0.012,
     growthRate: 0.007, riseSpeed: 0.024, lifetimeMin: 4.5, lifetimeMax: 5.5,
@@ -44,7 +49,10 @@ try {
   let burning = true;
   document.querySelector('#fire').addEventListener('click', event => {
     burning = !burning;
-    for (const cell of cells) if (cell.smokeIntensity > 0) cell.fireIntensity = burning ? 1 : 0;
+    for (const cell of cells) if (cell.smokeIntensity > 0) {
+      cell.fireIntensity = burning ? 1 : 0;
+      cell.phase = burning ? 'flaming' : 'smoldering';
+    }
     event.target.textContent = burning ? 'Tắt lửa' : 'Bật lửa';
   });
   document.querySelector('#wind').addEventListener('input', event => {
