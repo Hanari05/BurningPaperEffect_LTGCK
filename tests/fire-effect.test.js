@@ -565,7 +565,7 @@ test('fire: sync khong thay doi thoi gian hoac buffer', () => {
 
 assert.equal(
     effect.geometry.attributes.position.count,
-    18
+    24
 );
 
 assert.equal(
@@ -601,9 +601,9 @@ assert.equal(
     );
 
     assert.equal(
-        effect.material.blending,
-        THREE.AdditiveBlending
-    );
+    effect.material.blending,
+    THREE.NormalBlending
+);
 
     effect.dispose();
 });
@@ -794,4 +794,93 @@ test('fire: tu choi tham so khong hop le', () => {
     }
 
     effect.dispose();
+});
+
+test('fire: thu hoi hat khi diem neo tren fine mask bien mat', async () => {
+    const { CurvedPaper } = await import('../src/scene/CurvedPaper.js');
+    const { effect, snapshot } = setup({ capacity: 2 });
+
+    try {
+        const sheet = new CurvedPaper(snapshot.surface);
+        const wind = new WindField({ speed: 0, seed: 42 });
+        const subdivision = 8;
+        const cols = snapshot.surface.cols * subdivision;
+        const rows = snapshot.surface.rows * subdivision;
+        const data = new Uint8Array(cols * rows).fill(255);
+
+        snapshot.fineMask = { subdivision, cols, rows, data };
+        snapshot.revision = 0;
+
+        for (const cell of snapshot.cells) {
+            cell.fuel = 1;
+            cell.char = 0;
+            cell.heat = 0;
+        }
+
+        function advance(dt) {
+            snapshot.simTime += dt;
+
+            effect.step(dt, {
+                snapshot,
+                simTime: snapshot.simTime,
+                sources: sheet.createSources(snapshot),
+                surface: sheet,
+                wind,
+            });
+
+            effect.sync(0);
+        }
+
+        advance(1 / 6);
+
+        assert.equal(effect.getStats().alive, 2);
+        assert.equal(effect.geometry.instanceCount, 2);
+
+        const slots = [];
+        effect.pool.forEachAlive(id => slots.push(id));
+
+        const pixel = id =>
+            Math.min(rows - 1, Math.floor(
+                effect.anchorsUV[id * 2 + 1] * rows
+            )) * cols +
+            Math.min(cols - 1, Math.floor(
+                effect.anchorsUV[id * 2] * cols
+            ));
+
+        const first = pixel(slots[0]);
+        const second = pixel(slots[1]);
+
+        assert.notEqual(first, second);
+
+        // Tat nguon lua nhung o nhiet van con vat lieu.
+        const cell = snapshot.cells[0];
+        cell.phase = 'smoldering';
+        cell.fireIntensity = 0;
+        cell.frontIntensity = 0;
+
+        // Xoa vat lieu tai diem neo cua hat thu nhat.
+        data[first] = 0;
+        cell.coverage = 63 / 64;
+        snapshot.revision++;
+
+        advance(1 / 60);
+
+        const survivors = [];
+        effect.pool.forEachAlive(id => survivors.push(id));
+
+        assert.deepEqual(survivors, [slots[1]]);
+        assert.equal(effect.geometry.instanceCount, 1);
+
+        // Xoa vat lieu tai diem neo cua hat con lai.
+        data[second] = 0;
+        cell.coverage = 62 / 64;
+        snapshot.revision++;
+
+        advance(1 / 60);
+
+        assert.equal(effect.getStats().alive, 0);
+        assert.equal(effect.geometry.instanceCount, 0);
+    } finally {
+        effect.dispose();
+    }
 });
