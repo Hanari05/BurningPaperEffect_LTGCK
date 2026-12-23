@@ -48,6 +48,7 @@ export class FireFront {
         this.positions = null;
         this.uvs = null;
         this.intensities = null;
+        this.windDrifts = null;
 
         this.cellIntensities = null;
         this.cellCenters = null;
@@ -121,6 +122,9 @@ export class FireFront {
         this.intensities =
             new Float32Array(maxVertices);
 
+        this.windDrifts =
+            new Float32Array(maxVertices * 2);
+
         this.cellIntensities =
             new Float32Array(cellCount);
 
@@ -152,6 +156,12 @@ export class FireFront {
                 1
             ).setUsage(THREE.DynamicDrawUsage)
         );
+        this.geometry.setAttribute(
+    'aWindDrift',
+    new THREE.BufferAttribute(
+        this.windDrifts, 2
+    ).setUsage(THREE.DynamicDrawUsage)
+);
 
         this.geometry.setDrawRange(0, 0);
 
@@ -256,6 +266,55 @@ export class FireFront {
 
         this.edgeCount++;
     }
+
+    _updateWindDrifts(context) {
+    this.windDrifts.fill(
+        0, 0, this.vertexCount * 2
+    );
+
+    if (!context.wind?.sample) return;
+
+    const sampleBottom = index => {
+        const offset = index * 3;
+
+        const wind = context.wind.sample({
+            x: this.positions[offset],
+            y: this.positions[offset + 1],
+            z: this.positions[offset + 2],
+        }, context.simTime);
+
+        let dx = wind.x * 0.14;
+        let dz = wind.z * 0.14;
+
+        const magnitude = Math.hypot(dx, dz);
+        const limit = this.maxHeight * 0.90;
+
+        if (magnitude > limit) {
+            const scale = limit / magnitude;
+            dx *= scale;
+            dz *= scale;
+        }
+
+        return { dx, dz };
+    };
+
+    const writeDrift = (index, drift) => {
+        this.windDrifts[index * 2] = drift.dx;
+        this.windDrifts[index * 2 + 1] = drift.dz;
+    };
+
+    for (let first = 0;
+         first < this.vertexCount;
+         first += 6) {
+
+        const drift1 = sampleBottom(first);
+        const drift2 = sampleBottom(first + 1);
+
+        writeDrift(first + 2, drift2);
+        writeDrift(first + 4, drift2);
+        writeDrift(first + 5, drift1);
+    }
+}
 
     update(context) {
         if (this.disposed) return;
@@ -455,6 +514,7 @@ export class FireFront {
             }
         }
 
+        this._updateWindDrifts(context);
         this.simTime = context.simTime;
     }
 
@@ -469,6 +529,9 @@ export class FireFront {
 
         this.geometry.attributes
             .position.needsUpdate = true;
+
+        this.geometry.attributes
+            .aWindDrift.needsUpdate = true;
 
         this.geometry.attributes
             .uv.needsUpdate = true;
@@ -494,6 +557,7 @@ export class FireFront {
 
         this.cellIntensities?.fill(0);
         this.cellCenters?.fill(0);
+        this.windDrifts?.fill(0);
 
         this.geometry?.setDrawRange(0, 0);
 
