@@ -84,3 +84,60 @@ test('Last combustion state survives the loss of a cell and drives size and drif
   assert.ok(cool.every(p=>p.size>=.004));
   assert.ok(hot[0].follow>cool[0].follow && hot[0].fall<cool[0].fall);
 });
+
+test('Folded ash profiles have equal projected area, no inverted faces and raised creases',t=>{
+  const {ash}=trial(t);
+  const corners=[];
+  for(const mesh of ash.parts){
+    const {attributes:{position:p},index}=mesh.geometry;
+    corners.push((p.count-1)/2);
+    let area=0, height=0;
+    for(let i=0;i<p.count;i++){
+      assert.ok(p.getY(i)>=0);
+      height=Math.max(height,p.getY(i));
+    }
+    for(let i=0;i<index.count;i+=3){
+      const [a,b,c]=index.array.subarray(i,i+3);
+      const cross=(p.getZ(b)-p.getZ(a))*(p.getX(c)-p.getX(a))
+        -(p.getX(b)-p.getX(a))*(p.getZ(c)-p.getZ(a));
+      assert.ok(cross>0);
+      area+=cross/2;
+    }
+    assert.ok(Math.abs(area-.62)<1e-6 && height>.05);
+  }
+  assert.deepEqual(corners,[5,6,7,8,9]);
+});
+
+test('Rocking changes in flight, freezes on landing and is repeatable for the same seed',t=>{
+  const runs=[trial(t),trial(t)];
+  for(const run of runs){
+    run.mask.fill(0,0,500);
+    run.advance(5);
+    const p=run.ash.flakes[0], initial=[p.pitch,p.roll,p.yaw];
+    run.advance(9);
+    assert.notDeepEqual([p.pitch,p.roll,p.yaw],initial);
+    assert.ok(p.y>p.floor);
+  }
+  assert.deepEqual(runs[0].ash.flakes,runs[1].ash.flakes);
+  const {ash,advance}=runs[0];
+  advance(300);
+  assert.ok(ash.flakes.every(p=>p.landed && p.roll===0 && p.pitch===0));
+  const matrices=ash.parts.map(m=>m.instanceMatrix.array.slice());
+  advance(60);
+  assert.deepEqual(ash.parts.map(m=>m.instanceMatrix.array),matrices);
+});
+
+test('Three impact fragments separate and preserve the parent area',t=>{
+  const {ash,advance,mask}=trial(t);
+  mask.fill(0,0,500);
+  advance(1);
+  const parent=ash.flakes.find(p=>p.fracture);
+  assert.ok(parent);
+  const area=parent.size**2*parent.aspect, before=ash.flakes.length;
+  ash.land(parent);
+  const pieces=[parent,...ash.flakes.slice(before)];
+  assert.equal(pieces.length,3);
+  assert.ok(Math.abs(pieces.reduce((sum,p)=>sum+p.size**2*p.aspect,0)-area)<1e-12);
+  assert.equal(new Set(pieces.map(p=>p.yaw)).size,3);
+  assert.ok(pieces.every(p=>!p.fracture && p.vy>0));
+});

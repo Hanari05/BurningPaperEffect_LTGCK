@@ -75,7 +75,7 @@ void main() {
             capFadeOut *
             vTopView *
             mix(0.075, 0.125, capNoise) *
-            mix(0.32, 1.12, vPatch);
+            mix(0.08, 1.55, vPatch);
 
         if (capAlpha < 0.001) discard;
 
@@ -98,14 +98,21 @@ void main() {
     float phase = vSeed * 6.2831853;
     float seedVariation = fract(vSeed * 29.73);
 
+    // A travelling wave lifts and bends the tips, leaving the roots attached.
+    float tipHeight = mix(0.55, 0.96, 0.62 * vPatch + 0.38 * seedVariation);
+    tipHeight += 0.06 * sin(uTime * 5.4 + phase);
+    tipHeight -= 0.13 * smoothstep(0.48, 1.0, vLife);
+    tipHeight = clamp(tipHeight, 0.32, 0.98);
+    if (height >= tipHeight + 0.025) discard;
+
     // Shared simulation time keeps neighboring flames visually coherent.
     float broadNoise = flameFbm(vec2(
-        height * 3.8 + vSeed * 5.0,
+        height * 3.8 - uTime * 2.7 + vSeed * 5.0,
         uTime * 0.48 + phase
     ));
 
     float edgeNoise = flameNoise(vec2(
-        height * 7.0 + phase,
+        height * 7.0 - uTime * 4.1 + phase,
         uTime * 0.68 + vSeed * 4.0
     ));
 
@@ -119,26 +126,10 @@ void main() {
         uTime * 0.58 + vSeed * 7.0
     ));
 
-        // Spatially coherent flame groups, varied by seed and age.
-    float flameGroup = clamp(vPatch, 0.0, 1.0);
-
-float tipHeight = mix(
-    0.46, 0.99,
-    0.72 * flameGroup + 0.28 * seedVariation
-);
-
-    tipHeight += 0.055 * sin(uTime * 2.4 + phase);
-    tipHeight -= 0.10 * smoothstep(0.48, 1.0, vLife);
-    tipHeight = clamp(tipHeight, 0.32, 0.98);
-
     float shapeHeight = clamp(height / tipHeight, 0.0, 1.0);
     float upperWeight = shapeHeight * shapeHeight;
-
-    float bend =
-        sin(shapeHeight * 4.2 - uTime * 2.0 + phase)
-        * 0.36 * upperWeight;
-
-    bend += (broadNoise - 0.5) * 0.16 * upperWeight;
+    float bend = (0.34 * sin(shapeHeight * 6.4 - uTime * 5.7 + phase)
+        + 0.28 * (broadNoise - 0.5)) * upperWeight;
 
     float baseWidth = mix(
         0.60,
@@ -170,13 +161,20 @@ float tipHeight = mix(
         )
     );
 
-    float edgeSoftness = 0.09 + edgeNoise * 0.05;
+    float edgeSoftness = 0.055 + edgeNoise * 0.045;
 
     float flameMask = 1.0 - smoothstep(
         max(0.0, sideWidth - edgeSoftness),
         sideWidth + edgeSoftness,
         sideDistance
     );
+
+    // A shorter secondary tongue peels away from some rising tips.
+    float split = smoothstep(0.25, 0.72, shapeHeight);
+    float branchX = localX + (seedVariation < 0.5 ? -1.0 : 1.0) * split * 0.46;
+    float branch = 1.0 - smoothstep(0.0, 0.24 * (1.0 - split) + 0.055, abs(branchX));
+    branch *= smoothstep(0.30, 0.55, shapeHeight) * (1.0 - smoothstep(0.58, 0.86, shapeHeight));
+    flameMask = max(flameMask, branch * smoothstep(0.38, 0.73, broadNoise));
 
     float bottomFade = smoothstep(0.0, 0.028, height);
 
@@ -207,7 +205,9 @@ float tipHeight = mix(
         topFade *
         mix(1.0, tipDensity, tipWeight);
 
-        // Layered warm colors with a short, soft hot core.
+    if (flameMask <= 0.0) discard;
+
+    // Layered warm colors with a short, soft hot core.
     float edgeLayer = smoothstep(
         sideWidth * 0.62,
         sideWidth + edgeSoftness,
@@ -237,7 +237,7 @@ float tipHeight = mix(
         coreDistance
     );
 
-    core *= smoothstep(0.025, 0.12, shapeHeight);
+    core *= smoothstep(0.015, 0.10, shapeHeight);
     core *= 1.0 - smoothstep(0.28, 0.60, shapeHeight);
 
     float baseGlow =
@@ -248,10 +248,10 @@ float tipHeight = mix(
             sideDistance
         ));
 
-    vec3 edgeColor = vec3(0.68, 0.065, 0.008);
-    vec3 bodyColor = vec3(1.00, 0.24, 0.015);
-    vec3 innerColor = vec3(1.00, 0.56, 0.06);
-    vec3 coreColor = vec3(1.00, 0.94, 0.40);
+    vec3 edgeColor = vec3(0.86, 0.045, 0.003);
+    vec3 bodyColor = vec3(1.00, 0.16, 0.006);
+    vec3 innerColor = vec3(1.00, 0.60, 0.035);
+    vec3 coreColor = vec3(1.00, 0.97, 0.65);
 
     vec3 color = mix(
         bodyColor, innerColor, innerLayer * 0.92
@@ -281,11 +281,11 @@ float tipHeight = mix(
     float fadeIn = smoothstep(0.0, 0.09, vLife);
     float fadeOut = 1.0 - smoothstep(0.72, 1.0, vLife);
 
-    float layerOpacity = mix(0.075, 0.145, innerLayer);
-    layerOpacity = mix(layerOpacity, 0.19, core);
+    float layerOpacity = mix(0.09, 0.24, innerLayer);
+    layerOpacity = mix(layerOpacity, 0.32, core);
 
     layerOpacity *= mix(
-        1.0, 0.60, upperDarkening
+        1.0, 0.83, upperDarkening
     );
 
     float alpha =
@@ -296,7 +296,7 @@ float tipHeight = mix(
         layerOpacity *
         flicker;
 
-    alpha *= mix(0.44, 1.15, smoothstep(0.04, 0.78, vPatch));
+    alpha *= mix(0.08, 1.13, smoothstep(0.0, 0.86, vPatch));
     alpha *= 1.0 - vTopView;
     if (alpha < 0.001) discard;
 

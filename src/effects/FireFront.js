@@ -3,6 +3,7 @@ import * as THREE from 'three';
 
 import { isMaterialPresent } from '../shared/paperRules.js';
 
+import clusterShader from '../shaders/fire-cluster.glsl?raw';
 import vertexShader from '../shaders/fire-front.vert.glsl?raw';
 import fragmentShader from '../shaders/fire-front.frag.glsl?raw';
 
@@ -167,7 +168,7 @@ export class FireFront {
         this.geometry.setDrawRange(0, 0);
 
         this.material = new THREE.ShaderMaterial({
-            vertexShader,
+            vertexShader: clusterShader + "\n" + vertexShader,
             fragmentShader,
 
             uniforms: {
@@ -231,9 +232,13 @@ export class FireFront {
     ) {
         const sample=(x,z)=>this.mapping?.at?.(
           Math.min(1,Math.max(0,x/this.surface.length+.5)),
-          Math.min(1,Math.max(0,z/this.surface.width+.5)))?.position.y ?? baseY;
-        const bottomY=sample(x1,z1)+this.heightOffset;
-        const bottom2=sample(x2,z2)+this.heightOffset;
+          Math.min(1,Math.max(0,z/this.surface.width+.5)))?.position ?? {x,y:baseY,z};
+        // Follow the contracted surface in all axes, including at the free edge.
+        const p=sample(x1,z1), q=sample(x2,z2);
+        x1=p.x; z1=p.z;
+        x2=q.x; z2=q.z;
+        const bottomY=p.y+this.heightOffset;
+        const bottom2=q.y+this.heightOffset;
         const top2=bottom2+this.maxHeight;
         // Keep a shared geometric height across edge segments.
 // The shader determines the visible flame height.
@@ -478,17 +483,13 @@ export class FireFront {
         }
 
 
-        this.geometry.attributes
-            .position.needsUpdate = true;
-
-        this.geometry.attributes
-            .aWindDrift.needsUpdate = true;
-
-        this.geometry.attributes
-            .uv.needsUpdate = true;
-
-        this.geometry.attributes
-            .aIntensity.needsUpdate = true;
+        // Only upload the active prefix, not the worst-case contour capacity.
+        for (const attribute of Object.values(this.geometry.attributes)) {
+            attribute.clearUpdateRanges();
+            if (!this.vertexCount) continue;
+            attribute.addUpdateRange(0, this.vertexCount * attribute.itemSize);
+            attribute.needsUpdate = true;
+        }
 
         this.geometry.setDrawRange(
             0,

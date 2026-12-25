@@ -2,62 +2,126 @@ import * as THREE from 'three';
 import {PaperSurface} from './PaperSurface.js';
 import {PaperMask} from './PaperMask.js';
 
-// One height per grid vertex. Smooth the damage field independently of the hole mask.
+const clamp = t => Math.max(0, Math.min(1, t));
+
+// Low-pass on the thermal grid. Clamp the sheet boundary instead of wrapping.
+function soften(field, tmp, w, stride, passes) {
+  for (let pass = 0; pass < passes; pass++) {
+    for (let i = 0; i < field.length; i++) {
+      const x = i % stride;
+      tmp[i] = .25 * (field[x ? i-1 : i] + 2*field[i] + field[x<w ? i+1 : i]);
+    }
+    for (let i = 0; i < field.length; i++) {
+      field[i] = .25 * ((tmp[i-stride] ?? tmp[i]) + 2*tmp[i] + (tmp[i+stride] ?? tmp[i]));
+    }
+  }
+}
+
+// The sheet has twice the vertex density of the simulation on each axis.
+// Even vertices coincide with coarse corners; odd vertices bisect their spans.
+function refine(field, i, dx, dz) {
+  return .25 * (field[i] + field[i+dx] + field[i+dz] + field[i+dx+dz]);
+}
+
 export class CurvedPaper extends PaperSurface {
   constructor(config) {
     super(config);
-    const {cols:w,rows:h}=config, n=(w+1)*(h+1);
-    this.y=new Float32Array(n);
-    this.rest=new Float32Array(n);
-    this.curl=new Float32Array(n);
-    this.damage=new Float32Array(n);
-    this.scratch=new Float32Array(n);
-    for(let j=0,i=0;j<=h;j++)for(let k=0;k<=w;k++,i++){
-      const u=k/w,v=j/h,x=2*u-1,z=2*v-1;
-      this.y[i]=this.rest[i]=config.height+.006*x*x+.003*z*z+.003*x*z
-        +.0018*Math.sin(7*u+3*v)+.001*Math.cos(9*v-2*u);
-      this.curl[i]=.013+.0045*Math.sin(22*u+8*v)+.0035*Math.cos(25*v-11*u)+.002*Math.sin(44*u-38*v);
+    const {cols, rows, length, width, height} = config;
+    const w = this.w = 2*cols, h = this.h = 2*rows;
+    const n = (w+1)*(h+1), coarse = (cols+1)*(rows+1);
+    this.damage = new Float32Array(coarse);
+    this.loss = new Float32Array(coarse);
+    this.scratch = new Float32Array(coarse);
+    this.x = new Float32Array(n);
+    this.y = new Float32Array(n);
+    this.z = new Float32Array(n);
+    this.rest = new Float32Array(n);
+    this.curl = new Float32Array(n);
+    this.fold = new Float32Array(n);
+    for (let j=0,i=0; j<=h; j++) for (let k=0; k<=w; k++,i++) {
+      const u=k/w, v=j/h, x=2*u-1, z=2*v-1;
+      this.x[i] = x*length*.5;
+      this.z[i] = z*width*.5;
+      this.y[i] = this.rest[i] = height + .006*x*x + .003*z*z + .003*x*z
+        + .0018*Math.sin(7*u+3*v) + .001*Math.cos(9*v-2*u);
+      // Stable in material coordinates: fibre ridges never swim when paused.
+      const grain = Math.sin(22*u+8*v) + .8*Math.cos(25*v-11*u);
+      const freeEdge = Math.pow(Math.max(Math.abs(x), Math.abs(z)), 8);
+      this.curl[i] = .012 + .006*grain + .004*Math.sin(44*u-38*v) + .009*freeEdge;
+      this.fold[i] = .0017*Math.sin(78*u+19*v+3*grain)
+        + .0012*Math.sin(51*v-33*u+2*Math.sin(23*u)) + .00045*Math.cos(141*u-61*v);
     }
   }
-  update(snapshot){
-    if(!this.mask)this.mask=new PaperMask(snapshot);
+
+  update(snapshot) {
+    if (!this.mask) this.mask = new PaperMask(snapshot);
     else this.mask.sync(snapshot);
-    const {cols:w,rows:h}=this.config, stride=w+1, a=this.damage,b=this.scratch;
-    a.fill(0);
-    for(let z=0,id=0;z<h;z++)for(let x=0;x<w;x++,id++){
-      const c=snapshot.cells[id], i=z*stride+x;
-      const d=(.68*(1-c.fuel)+.32*(1-c.coverage)+.12*c.heat)*.25;
-      a[i]+=d;a[i+1]+=d;a[i+stride]+=d;a[i+stride+1]+=d;
+    const {cols, rows, length, width} = this.config;
+    const {w,h,damage,loss,scratch} = this, stride = cols+1;
+    damage.fill(0);
+    loss.fill(0);
+    for (let j=0,id=0; j<rows; j++) for (let k=0; k<cols; k++,id++) {
+      const cell = snapshot.cells[id], i = j*stride+k;
+      const d = .25*clamp(.78*(1-cell.fuel) + .22*cell.heat);
+      const l = .25*(1-cell.coverage);
+      damage[i]+=d; damage[i+1]+=d; damage[i+stride]+=d; damage[i+stride+1]+=d;
+      loss[i]+=l; loss[i+1]+=l; loss[i+stride]+=l; loss[i+stride+1]+=l;
     }
-    for(let j=0;j<=h;j++)for(let k=0;k<=w;k++){
-      if(!j||j===h)a[j*stride+k]*=2;
-      if(!k||k===w)a[j*stride+k]*=2;
+    for (let j=0,i=0; j<=rows; j++) for (let k=0; k<=cols; k++,i++) {
+      const scale = (j===0||j===rows ? 2 : 1)*(k===0||k===cols ? 2 : 1);
+      damage[i] *= scale;
+      loss[i] *= scale;
     }
-    for(let pass=0;pass<4;pass++){
-      for(let i=0;i<a.length;i++){
-        const x=i%stride;
-        b[i]=.25*(a[x?i-1:i]+2*a[i]+a[x<w?i+1:i]);
-      }
-      for(let i=0;i<a.length;i++)a[i]=.25*((b[i-stride]??b[i])+2*b[i]+(b[i+stride]??b[i]));
-    }
-    for(let i=0;i<a.length;i++){
-      const target=this.rest[i]+this.curl[i]*a[i];
-      this.y[i]=snapshot.revision===0?target:this.y[i]+.14*(target-this.y[i]);
+    soften(damage, scratch, cols, stride, 5);
+    soften(loss, scratch, cols, stride, 3);
+
+    // One update per simulation step, independent of render FPS.
+    const response = snapshot.revision === 0 ? 1 : .16;
+    for (let j=0,i=0; j<=h; j++) for (let k=0; k<=w; k++,i++) {
+      const a = (j>>1)*stride + (k>>1), dx = k&1, dz = (j&1)*stride;
+      const hot = refine(damage,a,dx,dz), lost = refine(loss,a,dx,dz);
+      const rim = 4*lost*(1-lost);
+      const shrink = .032*hot + .014*lost;
+      const tx = (k/w-.5)*length*(1-shrink);
+      const tz = (j/h-.5)*width*(1-.78*shrink);
+      // Wrinkles start in the heated band. The exposed lip then rolls up
+      // as support disappears; cooler char retains its permanent set.
+      const buckle = hot*(2-hot);
+      const ty = this.rest[i] + .005*hot + this.fold[i]*buckle
+        + this.curl[i]*(hot*.35 + lost*lost*.82 + rim*.46);
+      this.x[i] += response*(tx-this.x[i]);
+      this.y[i] += response*(ty-this.y[i]);
+      this.z[i] += response*(tz-this.z[i]);
     }
   }
-  // The diagonal matches the triangles in buildMesh.
-  at(u,v){
-    const {cols:w,rows:h,length,width}=this.config;
-    const x=Math.min(w-1,Math.floor(w*u)),z=Math.min(h-1,Math.floor(h*v));
-    const i=z*(w+1)+x, a=this.y[i], b=this.y[i+1], c=this.y[i+w+1], d=this.y[i+w+2];
-    const p=w*u-x,q=h*v-z, dx=p>=q?b-a:d-c,dz=p>=q?d-b:c-a;
-    const nx=-dx*w/length,nz=-dz*h/width,n=Math.hypot(nx,1,nz);
-    return {position:{x:(u-.5)*length,y:a+p*dx+q*dz,z:(v-.5)*width},normal:{x:nx/n,y:1/n,z:nz/n}};
+
+  // Barycentric interpolation on the same diagonal as the rendered mesh.
+  at(u,v) {
+    const {w,h,x,y,z} = this;
+    const col = Math.min(w-1,Math.floor(u*w)), row = Math.min(h-1,Math.floor(v*h));
+    const p=u*w-col, q=v*h-row, i=row*(w+1)+col;
+    const a = p>=q ? i : i+w+1, b = p>=q ? i+1 : i;
+    const xu=x[a+1]-x[a], yu=y[a+1]-y[a], zu=z[a+1]-z[a];
+    const xv=x[b+w+1]-x[b], yv=y[b+w+1]-y[b], zv=z[b+w+1]-z[b];
+    const nx=yv*zu-zv*yu, ny=zv*xu-xv*zu, nz=xv*yu-yv*xu;
+    const n=Math.sqrt(nx*nx+ny*ny+nz*nz);
+    return {
+      position:{x:x[i]+p*xu+q*xv, y:y[i]+p*yu+q*yv, z:z[i]+p*zu+q*zv},
+      normal:{x:nx/n,y:ny/n,z:nz/n}
+    };
   }
   toWorld(u,v){this.cellIdAt(u,v);return this.at(u,v).position}
-  worldToUV({x,y,z}){
-    const {length,width}=this.config,u=x/length+.5,v=z/width+.5;
-    return u>=0&&v>=0&&u<=1&&v<=1&&Math.abs(this.at(u,v).position.y-y)<1e-5?{u,v}:null;
+  worldToUV({x,y,z}) {
+    if (![x,y,z].every(Number.isFinite)) return null;
+    const {length,width}=this.config;
+    let u=clamp(x/length+.5), v=clamp(z/width+.5);
+    for (let i=0;i<24;i++) {
+      const p=this.at(u,v).position;
+      if (Math.abs(x-p.x)+Math.abs(z-p.z)<1e-9) return Math.abs(p.y-y)<1e-5 ? {u,v} : null;
+      u=clamp(u+(x-p.x)/length);
+      v=clamp(v+(z-p.z)/width);
+    }
+    return null;
   }
   sampleAtUV(u,v){return {...this.at(u,v),u,v,present:this.mask.sample(u,v).present}}
   sampleEmission(id,random){
@@ -83,21 +147,40 @@ export class CurvedPaper extends PaperSurface {
     return sources;
   }
   buildMesh(material){
-    const {cols:w,rows:h,length,width}=this.config;
+    const {w,h}=this;
     const geo=new THREE.BufferGeometry(), pos=new Float32Array(this.y.length*3),uv=[],indices=[];
     for(let j=0,i=0;j<=h;j++)for(let k=0;k<=w;k++,i++){
       const u=k/w,v=j/h;
       uv.push(u,v);
-      pos[3*i]=(u-.5)*length;pos[3*i+2]=(v-.5)*width;
       if(k<w&&j<h)indices.push(i,i+w+2,i+1,i,i+w+1,i+w+2);
     }
     geo.setIndex(indices);
     geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
     geo.setAttribute('position',new THREE.BufferAttribute(pos,3).setUsage(THREE.DynamicDrawUsage));
+    // Central tangents on the regular UV grid give smooth lighting without
+    // traversing every indexed triangle. Raycasting still uses the exact mesh.
+    const normals = new Float32Array(pos.length);
+    geo.setAttribute('normal',new THREE.BufferAttribute(normals,3).setUsage(THREE.DynamicDrawUsage));
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0,this.config.height,0));
+    const {x,y,z}=this, stride=w+1;
     this.syncMesh=()=>{
-      for(let i=0;i<this.y.length;i++)pos[i*3+1]=this.y[i];
+      let radiusSq=0;
+      for(let j=0,i=0;j<=h;j++) for(let k=0;k<=w;k++,i++){
+        const p=3*i;
+        pos[p]=x[i]; pos[p+1]=y[i]; pos[p+2]=z[i];
+        const left=k?i-1:i, right=k<w?i+1:i;
+        const down=j?i-stride:i, up=j<h?i+stride:i;
+        const xu=x[right]-x[left], yu=y[right]-y[left], zu=z[right]-z[left];
+        const xv=x[up]-x[down], yv=y[up]-y[down], zv=z[up]-z[down];
+        const nx=yv*zu-zv*yu, ny=zv*xu-xv*zu, nz=xv*yu-yv*xu;
+        const inv=1/Math.sqrt(nx*nx+ny*ny+nz*nz);
+        normals[p]=nx*inv; normals[p+1]=ny*inv; normals[p+2]=nz*inv;
+        const dy=y[i]-this.config.height;
+        radiusSq=Math.max(radiusSq,x[i]*x[i]+dy*dy+z[i]*z[i]);
+      }
+      geo.boundingSphere.radius=Math.sqrt(radiusSq)+1e-6;
       geo.attributes.position.needsUpdate=true;
-      geo.computeVertexNormals();geo.computeBoundingSphere();
+      geo.attributes.normal.needsUpdate=true;
     };
     this.syncMesh();
     return new THREE.Mesh(geo,material);
