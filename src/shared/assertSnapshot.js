@@ -17,19 +17,18 @@ function unit(value, name) {
 export function hydrateSnapshotFineMask(snapshot) {
   const fm = snapshot?.fineMask;
   if (!fm || typeof fm !== 'object' || fm.data instanceof Uint8Array) return snapshot;
-  if (Array.isArray(fm.data)) {
-    fm.data = Uint8Array.from(fm.data);
-  } else if (fm.data && typeof fm.data === 'object') {
-    const keys = Object.keys(fm.data);
-    const bytes = new Uint8Array(keys.length);
-    for (let i = 0; i < keys.length; i += 1) {
-      check(Object.hasOwn(fm.data, i), 'fineMask.data JSON thiếu phần tử');
-      const v = fm.data[i];
-      check(Number.isInteger(v) && v >= 0 && v <= 255, 'fineMask.data JSON phải là byte 0..255');
-      bytes[i] = v;
-    }
-    fm.data = bytes;
+  const data = fm.data;
+  check(data && typeof data === 'object', 'fineMask.data JSON phải là mảng hoặc object chỉ số');
+  const length = Array.isArray(data) ? data.length : Object.keys(data).length;
+  const bytes = new Uint8Array(length);
+  for (let i = 0; i < length; i += 1) {
+    check(Object.hasOwn(data, i), `fineMask.data JSON thiếu phần tử tại chỉ số ${i}`);
+    const value = data[i];
+    // Kiểm tra trước khi ghi vì Uint8Array có thể biến -1 thành 255 hoặc 256 thành 0.
+    check(value === 0 || value === 255, `fineMask.data[${i}] chỉ được chứa 0 hoặc 255`);
+    bytes[i] = value;
   }
+  fm.data = bytes;
   return snapshot;
 }
 

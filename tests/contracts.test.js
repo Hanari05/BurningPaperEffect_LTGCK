@@ -94,3 +94,22 @@ test('xác thực fineMask tùy chọn: kiểm tra kích thước, kiểu Uint8A
   assert.ok(fromArrayJson.fineMask.data instanceof Uint8Array);
   assertSnapshot(fromArrayJson);
 });
+
+for (const form of ['array', 'object']) {
+  test('fineMask JSON ' + form + ' từ chối giá trị sai trước khi ép kiểu và giữ nguyên dữ liệu', () => {
+    for (const value of [-1, 256, null, 0.5, '255', false, 128, 1, [], {}]) {
+      const values = [0, value, 255];
+      const data = form === 'array' ? values : { ...values };
+      const snapshot = { fineMask: { data } };
+      assert.throws(() => hydrateSnapshotFineMask(snapshot), TypeError, JSON.stringify(value));
+      assert.equal(snapshot.fineMask.data, data);
+      assert.deepEqual(Object.values(data), [0, value, 255]);
+    }
+  });
+}
+
+test('fineMask từ chối mảng và object thiếu chỉ số ở giữa', () => {
+  for (const data of [[0, , 255], { 0: 0, 2: 255 }]) {
+    assert.throws(() => hydrateSnapshotFineMask({ fineMask: { data } }), TypeError);
+  }
+});
