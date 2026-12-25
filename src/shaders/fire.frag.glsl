@@ -4,6 +4,9 @@ varying float vAlpha;
 varying float vLife;
 varying float vSeed;
 varying vec2 vUv;
+varying float vPatch;
+varying float vTopCap;
+varying float vTopView;
 
 float flameHash(vec2 p) {
     return fract(
@@ -42,6 +45,53 @@ float flameFbm(vec2 p) {
 }
 
 void main() {
+        // The horizontal cap is only visible from above.
+    if (vTopCap > 0.5) {
+        vec2 capUv = vUv * 2.0 - 1.0;
+
+        float capNoise = flameNoise(
+            capUv * 3.0 +
+            vec2(vSeed * 13.0, uTime * 0.85)
+        );
+
+        float capRadius = length(capUv);
+
+        float capMask = 1.0 - smoothstep(
+            0.18,
+            0.82 + capNoise * 0.12,
+            capRadius
+        );
+
+        float capFadeIn =
+            smoothstep(0.0, 0.09, vLife);
+
+        float capFadeOut =
+            1.0 - smoothstep(0.72, 1.0, vLife);
+
+        float capAlpha =
+            capMask *
+            vAlpha *
+            capFadeIn *
+            capFadeOut *
+            vTopView *
+            mix(0.075, 0.125, capNoise) *
+            mix(0.32, 1.12, vPatch);
+
+        if (capAlpha < 0.001) discard;
+
+        vec3 capColor = mix(
+            vec3(1.00, 0.27, 0.025),
+            vec3(1.00, 0.67, 0.14),
+            1.0 - smoothstep(0.0, 0.65, capRadius)
+        );
+
+        gl_FragColor = vec4(capColor, capAlpha);
+
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+
+        return;
+    }
     vec2 uv = vec2(vUv.x * 2.0 - 1.0, vUv.y);
     float height = clamp(uv.y, 0.0, 1.0);
 
@@ -69,40 +119,59 @@ void main() {
         uTime * 0.58 + vSeed * 7.0
     ));
 
-    // A small, smooth bend replaces the previous high-frequency wobble.
-    float tipHeight = mix(0.91, 0.975, seedVariation);
-    tipHeight += (broadNoise - 0.5) * 0.025;
-    tipHeight = clamp(tipHeight, 0.89, 0.985);
+        // Spatially coherent flame groups, varied by seed and age.
+    float flameGroup = clamp(vPatch, 0.0, 1.0);
+
+float tipHeight = mix(
+    0.46, 0.99,
+    0.72 * flameGroup + 0.28 * seedVariation
+);
+
+    tipHeight += 0.055 * sin(uTime * 2.4 + phase);
+    tipHeight -= 0.10 * smoothstep(0.48, 1.0, vLife);
+    tipHeight = clamp(tipHeight, 0.32, 0.98);
 
     float shapeHeight = clamp(height / tipHeight, 0.0, 1.0);
+    float upperWeight = shapeHeight * shapeHeight;
 
     float bend =
-        sin(shapeHeight * 3.2 + uTime * 0.78 + phase) * 0.075 * shapeHeight;
+        sin(shapeHeight * 4.2 - uTime * 2.0 + phase)
+        * 0.36 * upperWeight;
 
-    bend +=
-        sin(shapeHeight * 5.4 - uTime * 0.92 + phase * 1.35)
-        * 0.022 * shapeHeight;
+    bend += (broadNoise - 0.5) * 0.16 * upperWeight;
 
-    bend += (broadNoise - 0.5) * 0.045 * shapeHeight;
+    float baseWidth = mix(
+        0.60,
+        0.80,
+        fract(vSeed * 17.31)
+    );
 
-    // Fuller body and rounded shoulder: the flame no longer collapses into a needle.
-    float baseWidth = mix(0.70, 0.78, fract(vSeed * 17.31));
-    float taper = pow(max(0.0, 1.0 - shapeHeight), 0.30);
+    float taper = pow(
+        max(0.0, 1.0 - shapeHeight),
+        0.65
+    );
 
-    float belly = exp(-pow((shapeHeight - 0.31) / 0.27, 2.0)) * 0.145;
-    float shoulder = exp(-pow((shapeHeight - 0.64) / 0.22, 2.0)) * 0.065;
-    float roundedCrown = exp(-pow((shapeHeight - 0.84) / 0.15, 2.0)) * 0.045;
+    float bellyX = (shapeHeight - 0.28) / 0.24;
+    float belly = exp(-bellyX * bellyX) * 0.16;
 
-    float width = baseWidth * taper + belly + shoulder + roundedCrown;
-    width *= mix(0.97, 1.045, edgeNoise);
+    float width = baseWidth * taper + belly;
+    width *= mix(0.85, 1.14, edgeNoise);
 
     float localX = uv.x - bend;
     float sideDistance = abs(localX);
-    float asymmetry = (leftNoise - rightNoise) * 0.035;
-    float sideWidth = width * (localX < 0.0 ? 1.0 + asymmetry : 1.0 - asymmetry);
+    float asymmetry = (leftNoise - rightNoise) * 0.19;
 
-    // Wider antialiasing band softens the silhouette without making it blurry.
-    float edgeSoftness = 0.064 + edgeNoise * 0.018;
+    float sideWidth = max(
+        0.002,
+        width * (
+            localX < 0.0
+                ? 1.0 + asymmetry
+                : 1.0 - asymmetry
+        )
+    );
+
+    float edgeSoftness = 0.09 + edgeNoise * 0.05;
+
     float flameMask = 1.0 - smoothstep(
         max(0.0, sideWidth - edgeSoftness),
         sideWidth + edgeSoftness,
@@ -110,15 +179,35 @@ void main() {
     );
 
     float bottomFade = smoothstep(0.0, 0.028, height);
+
     float topFade = 1.0 - smoothstep(
-        tipHeight - 0.105,
-        tipHeight + 0.028,
+        tipHeight - 0.10,
+        tipHeight + 0.025,
         height
     );
 
-    flameMask *= bottomFade * topFade;
+    // Break up the upper flame without affecting its base.
+    float breakup = flameNoise(vec2(
+        localX * 5.2 + vSeed * 4.0,
+        shapeHeight * 5.0 - uTime * 2.5 + phase
+    ));
 
-    // Layered warm colors: dark orange rim, orange body, yellow inner core.
+    float tipWeight = smoothstep(
+        0.42, 0.92, shapeHeight
+    );
+
+    float tipDensity = mix(
+        0.18,
+        1.0,
+        smoothstep(0.24, 0.62, breakup)
+    );
+
+    flameMask *=
+        bottomFade *
+        topFade *
+        mix(1.0, tipDensity, tipWeight);
+
+        // Layered warm colors with a short, soft hot core.
     float edgeLayer = smoothstep(
         sideWidth * 0.62,
         sideWidth + edgeSoftness,
@@ -126,53 +215,89 @@ void main() {
     );
 
     float innerLayer = 1.0 - smoothstep(
-        sideWidth * 0.14,
-        sideWidth * 0.74,
+        sideWidth * 0.18,
+        sideWidth * 0.78,
         sideDistance
     );
 
-    float core = 1.0 - smoothstep(
-        0.0,
-        sideWidth * 0.34,
-        sideDistance
+    innerLayer *= mix(
+        1.0,
+        0.25,
+        smoothstep(0.25, 0.90, shapeHeight)
     );
-    core *= 1.0 - smoothstep(0.34, 0.82, shapeHeight);
+
+    float coreCenter =
+        (leftNoise - rightNoise) * sideWidth * 0.32;
+
+    float coreDistance = abs(localX - coreCenter);
+
+    float core = 1.0 - smoothstep(
+        sideWidth * 0.08,
+        sideWidth * 0.52,
+        coreDistance
+    );
+
+    core *= smoothstep(0.025, 0.12, shapeHeight);
+    core *= 1.0 - smoothstep(0.28, 0.60, shapeHeight);
 
     float baseGlow =
         (1.0 - smoothstep(0.0, 0.34, shapeHeight)) *
-        (1.0 - smoothstep(sideWidth * 0.20, sideWidth, sideDistance));
+        (1.0 - smoothstep(
+            sideWidth * 0.20,
+            sideWidth,
+            sideDistance
+        ));
 
-    vec3 edgeColor = vec3(0.58, 0.045, 0.005);
-    vec3 bodyColor = vec3(1.00, 0.25, 0.018);
-    vec3 innerColor = vec3(1.00, 0.49, 0.075);
-    vec3 coreColor = vec3(1.00, 0.82, 0.34);
+    vec3 edgeColor = vec3(0.68, 0.065, 0.008);
+    vec3 bodyColor = vec3(1.00, 0.24, 0.015);
+    vec3 innerColor = vec3(1.00, 0.56, 0.06);
+    vec3 coreColor = vec3(1.00, 0.94, 0.40);
 
-    vec3 color = mix(bodyColor, innerColor, innerLayer * 0.82);
+    vec3 color = mix(
+        bodyColor, innerColor, innerLayer * 0.92
+    );
+
     color = mix(color, edgeColor, edgeLayer * 0.72);
-    color = mix(color, coreColor, core * 0.78);
+    color = mix(color, coreColor, core * 0.90);
     color = mix(color, coreColor, baseGlow * 0.20);
 
-    float upperDarkening = smoothstep(0.48, 1.0, shapeHeight);
-    color *= mix(1.04, 0.76, upperDarkening);
+    float upperDarkening = smoothstep(
+        0.48, 1.0, shapeHeight
+    );
 
-    // Gentle flicker is synchronized to simulation time and varied by seed.
+    color = mix(
+        color,
+        bodyColor * 0.76,
+        upperDarkening * 0.70
+    );
+
     float flicker = 0.94 + 0.06 * sin(
         uTime * 4.8 + phase + shapeHeight * 5.0
     );
+
     flicker *= mix(0.96, 1.04, broadNoise);
     color *= flicker;
 
     float fadeIn = smoothstep(0.0, 0.09, vLife);
     float fadeOut = 1.0 - smoothstep(0.72, 1.0, vLife);
 
+    float layerOpacity = mix(0.075, 0.145, innerLayer);
+    layerOpacity = mix(layerOpacity, 0.19, core);
+
+    layerOpacity *= mix(
+        1.0, 0.60, upperDarkening
+    );
+
     float alpha =
         flameMask *
         vAlpha *
         fadeIn *
         fadeOut *
-        0.073 *
+        layerOpacity *
         flicker;
 
+    alpha *= mix(0.44, 1.15, smoothstep(0.04, 0.78, vPatch));
+    alpha *= 1.0 - vTopView;
     if (alpha < 0.001) discard;
 
     gl_FragColor = vec4(color, alpha);

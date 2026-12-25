@@ -10,6 +10,28 @@ function unit(value, name) {
   check(Number.isFinite(value) && value >= 0 && value <= 1, `${name} phải thuộc [0, 1]`);
 }
 
+/**
+ * Khôi phục fineMask.data về Uint8Array sau khi đọc snapshot từ JSON (mảng số hoặc object chỉ số).
+ * @param {import('./contracts.js').SimulationSnapshot} snapshot
+ */
+export function hydrateSnapshotFineMask(snapshot) {
+  const fm = snapshot?.fineMask;
+  if (!fm || typeof fm !== 'object' || fm.data instanceof Uint8Array) return snapshot;
+  const data = fm.data;
+  check(data && typeof data === 'object', 'fineMask.data JSON phải là mảng hoặc object chỉ số');
+  const length = Array.isArray(data) ? data.length : Object.keys(data).length;
+  const bytes = new Uint8Array(length);
+  for (let i = 0; i < length; i += 1) {
+    check(Object.hasOwn(data, i), `fineMask.data JSON thiếu phần tử tại chỉ số ${i}`);
+    const value = data[i];
+    // Kiểm tra trước khi ghi vì Uint8Array có thể biến -1 thành 255 hoặc 256 thành 0.
+    check(value === 0 || value === 255, `fineMask.data[${i}] chỉ được chứa 0 hoặc 255`);
+    bytes[i] = value;
+  }
+  fm.data = bytes;
+  return snapshot;
+}
+
 export function assertSnapshot(snapshot) {
   check(snapshot && typeof snapshot === 'object', 'thiếu đối tượng');
   check(snapshot.contractVersion === CONTRACT_VERSION, 'khác contractVersion');
@@ -44,5 +66,17 @@ export function assertSnapshot(snapshot) {
     }
     if (cell.fireIntensity > 0) check(cell.frontIntensity > 0, `cell ${id}: lửa không thuộc vùng biên cháy`);
   });
+
+  if (snapshot.fineMask !== undefined) {
+    const fm = snapshot.fineMask;
+    check(fm && typeof fm === 'object' && !Array.isArray(fm), 'fineMask phải là đối tượng');
+    check(Number.isInteger(fm.subdivision) && fm.subdivision >= 1 && fm.subdivision <= 8, 'fineMask.subdivision phải thuộc [1, 8]');
+    check(fm.cols === s.cols * fm.subdivision && fm.rows === s.rows * fm.subdivision, 'fineMask.cols/rows không khớp lưới nhiệt');
+    check(fm.data instanceof Uint8Array && fm.data.length === fm.cols * fm.rows, 'fineMask.data phải là Uint8Array đúng kích thước');
+    for (let i = 0; i < fm.data.length; i += 1) {
+      const byte = fm.data[i];
+      check(byte === 0 || byte === 255, `fineMask.data[${i}] chỉ được chứa 0 hoặc 255`);
+    }
+  }
   return snapshot;
 }

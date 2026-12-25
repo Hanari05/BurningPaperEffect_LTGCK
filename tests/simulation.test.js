@@ -8,6 +8,7 @@ import {
   createCombustionParameters,
 } from '../src/config/combustionParameters.js';
 import { assertSnapshot } from '../src/shared/assertSnapshot.js';
+import { FinePaperMask, isFineMaskPresentAtUV } from '../src/shared/fineMask.js';
 import { cellIdAtUV } from '../src/shared/paperRules.js';
 import { SimulationClock } from '../src/core/SimulationClock.js';
 import { PaperSurface } from '../src/scene/PaperSurface.js';
@@ -791,4 +792,106 @@ test('Cải thiện 2: ổn định số CFL (substeps <= 16) trên lưới 96x7
     assertSnapshot(snap);
     assert.ok(snap.cells.some(c => c.phase === 'flaming'));
   }
+});
+
+test('Đợt cuối: khóa lỗi đối xứng FinePaperMask 2x1 (subdivision 4, ngưỡng 0.33) và kiểm tra điểm trong cùng ô', () => {
+  const createUniformMask = () => {
+    const mask = new FinePaperMask({ cols: 2, rows: 1, seed: 2026, subdivision: 4 });
+    mask.thresholds.fill(0.33);
+    return mask;
+  };
+
+  const maskForward = createUniformMask();
+  const maskReverse = createUniformMask();
+  const covForward = new Float32Array([0.1, 0.5]);
+  const covReverse = new Float32Array([0.5, 0.1]);
+
+  // Chạy cùng số bước (bước 1 làm cạn ô 0.1 sau lượt nội suy; bước 2 cập nhật biên ô 0.5 kế bên).
+  for (let step = 0; step < 3; step += 1) {
+    maskForward.syncFromGrid(covForward, id => { covForward[id] = 0; });
+    maskReverse.syncFromGrid(covReverse, id => { covReverse[id] = 0; });
+
+    const copyF = Uint8Array.from(maskForward.getView().data);
+    const copyR = Uint8Array.from(maskReverse.getView().data);
+
+    for (let y = 0; y < 4; y += 1) {
+      for (let x = 0; x < 8; x += 1) {
+        assert.equal(
+          copyF[y * 8 + x],
+          copyR[y * 8 + (7 - x)],
+          `bước ${step}: lệch đối xứng tại (${x}, ${y})`,
+        );
+      }
+    }
+  }
+
+  // Ô còn giấy (coverage = 0.5, cột 1 của forward -> mx = 4..7) phải có cả phần thủng (mx=4) và phần còn giấy (mx=5..7).
+  const finalView = maskForward.getView();
+  assert.equal(isFineMaskPresentAtUV(finalView, 4.5 / 8, 0.5), false, 'phần sát biên lỗ trong ô 0.5 đã thủng');
+  assert.equal(isFineMaskPresentAtUV(finalView, 7.5 / 8, 0.5), true, 'phần bên trong ô 0.5 vẫn còn giấy');
+});
+
+test('Đợt cuối: cấu hình cảnh thật maskSubdivision=8 (512x384) bảo toàn thứ tự pha, lúc tắt lửa còn than nóng và reset cùng seed', () => {
+  const model = new CombustionModel({ seed: 2026, parameters: { maskSubdivision: 8 } });
+  const ps = new PaperSurface(DEFAULT_SURFACE);
+  const initSnap = assertSnapshot(model.getSnapshot());
+  assert.equal(initSnap.fineMask.cols, 512);
+  assert.equal(initSnap.fineMask.rows, 384);
+
+  model.ignite({ u: 0.5, v: 0.5 });
+  const prevCoverage = Float32Array.from(model.grid.coverage);
+  const phaseOrder = [];
+  let sawHotCharAfterFlameOut = false;
+
+  for (let s = 1; s <= 360; s += 1) {
+    model.step(1 / 60);
+    const snap = model.getSnapshot();
+    if (s % 120 === 0) assertSnapshot(snap);
+
+    const center = snap.cells[1568];
+    if (phaseOrder[phaseOrder.length - 1] !== center.phase) {
+      phaseOrder.push(center.phase);
+    }
+    if (center.phase === 'smoldering') {
+      assert.equal(center.fireIntensity, 0);
+      if (center.smokeIntensity > 0 && center.glowIntensity > 0) {
+        sawHotCharAfterFlameOut = true;
+      }
+    }
+
+    for (let id = 0; id < snap.cells.length; id += 1) {
+      const c = snap.cells[id];
+      assert.ok(c.coverage <= prevCoverage[id] + 1e-7);
+      prevCoverage[id] = c.coverage;
+      assert.ok(c.fuel + c.char + c.ash <= 1 + 1e-6);
+      if (c.phase === 'gone') {
+        assert.equal(c.fireIntensity + c.smokeIntensity + c.glowIntensity + c.emberIntensity, 0);
+      }
+    }
+  }
+
+  assert.deepEqual(phaseOrder, ['unburned', 'heating', 'flaming', 'smoldering', 'gone']);
+  assert.equal(sawHotCharAfterFlameOut, true);
+  assert.ok(ps.createSources(model.getSnapshot()).every(src => model.getSnapshot().cells[src.cellId].phase !== 'gone'));
+
+  const firstCells = structuredClone(model.getSnapshot().cells);
+  const firstMask = Uint8Array.from(model.getSnapshot().fineMask.data);
+
+  model.reset({ seed: 2026 });
+  assertSnapshot(model.getSnapshot());
+  model.ignite({ u: 0.5, v: 0.5 });
+  for (let s = 1; s <= 360; s += 1) model.step(1 / 60);
+
+  assert.deepEqual(model.getSnapshot().cells, firstCells);
+  assert.deepEqual(Uint8Array.from(model.getSnapshot().fineMask.data), firstMask);
+
+  // Ca C trên cùng cấu hình maskSubdivision=8 (ô 2512): tự tắt khi còn nhiên liệu, báo hết hoạt động và châm lại được.
+  model.reset({ seed: 2026 });
+  model.ignite({ u: 0.259, v: 0.832 });
+  for (let s = 1; s <= 500; s += 1) model.step(1 / 60);
+  const edgeCell = model.getSnapshot().cells[2512];
+  assert.equal(model.hasPendingActivity(), false);
+  assert.equal(edgeCell.phase, 'cooling');
+  assert.ok(edgeCell.fuel > 0 && edgeCell.char > 0);
+  assert.deepEqual(model.ignite({ u: 0.259, v: 0.832 }), { accepted: true, reason: 'accepted' });
 });

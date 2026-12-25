@@ -47,11 +47,27 @@ Các tham số không truyền trong `parameters` giữ mặc định của effe
 | `normalOffset` | m | 0.001 | 0.001 | Dịch điểm sinh khỏi mặt giấy theo normal |
 | `stretchTime` | s | 0.5 | 0.08 | Đổi vận tốc chiếu lên màn hình thành độ dài đuôi |
 | `maxStretch` | tỷ lệ, ≥1 | 3 | 3 | Giới hạn chiều dài billboard so với kích thước gốc |
-| `turbulenceStrength` | m/s | 0.008 | 0.008 | Biên độ từng thành phần vận tốc xoáy mục tiêu, tăng nhẹ theo tuổi |
+| `turbulenceStrength` | m/s | 0.004 | 0.008 | Biên độ từng thành phần vận tốc xoáy mục tiêu, tăng nhẹ theo tuổi |
 
 Khói dùng một quad hai tam giác cho mỗi instance. Kích thước lúc sinh thay đổi từ 72% đến 100% `initialSize`, sau đó tăng theo `growthRate*age`; sự khác biệt này giúp các hạt chồng thành làn thay vì thành các đĩa giống hệt nhau. `stretchTime` mặc định là 0.5 s để kéo hình theo vận tốc chiếu lên camera; chiều dài vẫn không vượt `maxStretch` lần kích thước nền. Với preset cũ, gần cuối tuổi thọ lớn nhất, kích thước nền tối đa xấp xỉ 0.086 m, chiều dài tối đa xấp xỉ 0.258 m. Đây là giới hạn hình vẽ, không phải phần vật liệu bị mất hoặc chiều dài dây nối các nguồn.
 
-Alpha xuất hiện mềm trong 8% đầu tuổi thọ, giữ mức đỉnh đến 55%, sau đó tan dần. Billboard chồng lớp tạo cảm giác làn khói; màu/alpha không phải mật độ vật lý. Quad rộng hoặc nhiều lớp làm tăng số fragment phải xử lý, dù số draw calls không đổi.
+Alpha xuất hiện mềm trong 1% đầu tuổi thọ, giữ mức đỉnh đến 55%, sau đó tan dần. Fade-in ngắn giúp hạt đầu tiên dễ thấy sớm hơn khi lửa mới bén; nó không đổi số hạt hoặc thời điểm hạt được phát. Billboard chồng lớp tạo cảm giác làn khói; màu/alpha không phải mật độ vật lý. Quad rộng hoặc nhiều lớp làm tăng số fragment phải xử lý, dù số draw calls không đổi.
+
+Ở bản `feat/particle-final`, xoáy tăng dần trong 1,8 s đầu thay vì 0,3 s và biên độ mặc định giảm từ 0,008 xuống 0,004 m/s. Phép đo Node với một nguồn cố định, seed 2026, gió 0, tuổi hạt 5,5 s và 5 s bước mô phỏng cho thấy hạt lệch ngang khoảng 0,011 m so với 0,023 m ở cấu hình cũ, trong khi cùng bay lên khoảng 0,125 m. Đây là phép đo chuyển động hạt, không phải kết quả đánh giá hình ảnh/FPS trên GPU. Nguồn cháy lan dịch chuyển theo thời gian có thể làm khói cũ nhìn lệch khỏi nguồn mới dù hạt gần gốc bốc lên gần thẳng.
+
+### Đo lại trên mô hình thật của phương án C
+
+Chạy Node 40 s mô phỏng với seed 2026, lưới 64×48, CurvedPaper và mask 512×384, bước 1/60 s, gió 0 trừ ca ghi khác; smokeRate Balanced 16.000, capacity khói 1.024, tàn 64. Hai bộ đếm dưới đây là tổng cuối lượt.
+
+| Ca | Đỉnh khói | Đỉnh tàn | `droppedBirths` khói | `missedSamples` khói/tàn | Hạt sống cuối lượt |
+|---|---:|---:|---:|---:|---:|
+| A · châm yếu | 0 | 0 | 0 | 0/0 | 0 |
+| B · châm tâm | 1.003 | 20 | 0 | 0/0 | 0 |
+| C · gần mép, gió 0 | 5 | 0 | 0 | 0/0 | 0 |
+| C · gần mép, gió 0,24 m/s hướng 99°, giật 0,25 | 5 | 0 | 0 | 0/0 | 0 |
+| D · hai điểm | 1.024 | 24 | 185 | 0/0 | 0 |
+
+Ca B còn nguồn khói tới 17,13 s và hạt khói cuối tắt ở 20,47 s. Ca C còn nguồn tới 6,45 s, hạt cuối tắt ở 9,48 s. Tại ca D, cùng capacity 1.024, thử smokeRate 14.000 cho 32 lượt bỏ; 12.000 cho đỉnh 902 hạt và 0 lượt bỏ. **Đề xuất Hân thử 12.000 cho Balanced** khi có hai điểm châm, rồi quyết định bằng ảnh và FPS trên máy trình diễn. Các con số Node không đo tốc độ dựng hình.
 
 ### Tàn cháy
 
@@ -98,7 +114,7 @@ droppedBirths += births - accepted
 
 Khói dùng `smokeIntensity` độc lập với fireIntensity; tàn dùng `emberIntensity`. Không nhân coverage hoặc front lần nữa. `ParticleEmitter` giữ phần lẻ chung cho mỗi effect, chọn ô theo trọng số và lấy điểm còn giấy qua `surface.sampleEmission` khi có bề mặt cong. Helper kiểm tra presence trong snapshot, kể cả khi nhận source cũ. Không phát tại gone.
 
-Phần sinh vượt capacity bị bỏ ngay, không giữ backlog để xả khi có chỗ trống. Phần lẻ dưới một hạt vẫn được giữ đến step sau; reset xóa phần lẻ và thống kê. Sinh trước rồi mới cập nhật/thu hồi hạt: chỗ trống xuất hiện do hạt hết đời trong step hiện tại được dùng từ step tiếp theo. `getStats().droppedBirths` đếm số births bị bỏ, không đếm số nguồn hoặc số khung hình.
+Phần sinh vượt capacity bị bỏ ngay, không giữ backlog để xả khi có chỗ trống. Phần lẻ dưới một hạt vẫn được giữ đến step sau; reset xóa phần lẻ và thống kê. Sinh trước rồi mới cập nhật/thu hồi hạt: chỗ trống xuất hiện do hạt hết đời trong step hiện tại được dùng từ step tiếp theo. `getStats().droppedBirths` đếm số births bị bỏ vì đầy pool; `getStats().missedSamples` đếm lượt đã được nhận nhưng `surface.sampleEmission()` trả `null` vì không tìm được điểm giấy hợp lệ. Hai số đếm độc lập và đều về 0 sau reset.
 
 Các effect vẫn cập nhật hạt cũ khi `sources=[]`. Pause phải được bộ điều phối xử lý bằng cách ngừng `step`; `sync` chỉ tải dữ liệu lên GPU, không tăng tuổi/phát hạt. Pool cấp phát trước và tái sử dụng slot; đổi capacity cần khởi tạo lại effect, không mở rộng pool giữa lượt chạy.
 

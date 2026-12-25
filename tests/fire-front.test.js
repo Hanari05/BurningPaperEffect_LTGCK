@@ -212,3 +212,114 @@ test('FireFront: tu choi context khong hop le', () => {
 
     fireFront.dispose();
 });
+
+test('FireFront: contour stays on the sheet and rejects masked-out segments', () => {
+    const {fireFront, context} = createHarness({activeIds:[0,5]});
+    const {cols,rows,length,width} = context.snapshot.surface;
+    const data = new Uint8Array(cols*rows*64).fill(255);
+    context.snapshot.fineMask = {cols:cols*8,rows:rows*8,subdivision:8,data};
+    fireFront.update(context);
+    assert.equal(fireFront.edgeCount, 8);
+    for (let i=0;i<fireFront.vertexCount;i+=6) {
+        const j=i*3, p=fireFront.positions;
+        assert.ok(Math.abs(p[j]) <= length/2+1e-6 && Math.abs(p[j+2]) <= width/2+1e-6);
+        assert.notEqual(p[j],p[j+3]);
+        assert.notEqual(p[j+2],p[j+5]);
+    }
+    data.fill(0);
+    fireFront.update(context);
+    assert.equal(fireFront.edgeCount, 0);
+    fireFront.dispose();
+});
+
+test('FireFront: wind bends tips, preserves base and resets', () => {
+    const { fireFront, context } = createHarness();
+
+    let windX = 0;
+    let windZ = 0;
+    let samples = 0;
+
+    context.wind = {
+        sample(position, simTime) {
+            assert.ok(
+                Object.values(position).every(Number.isFinite)
+            );
+            assert.equal(simTime, context.simTime);
+
+            samples++;
+
+            return { x: windX, y: 0, z: windZ };
+        },
+    };
+
+    fireFront.update(context);
+    fireFront.sync();
+
+    const count = fireFront.vertexCount;
+
+    const originalPositions = Array.from(
+        fireFront.positions.slice(0, count * 3)
+    );
+
+    const drift =
+        fireFront.geometry.attributes.aWindDrift.array;
+
+    assert.equal(samples, 8);
+
+    for (const [x, z] of [
+        [0.24, 0],
+        [-0.24, 0],
+        [0, 0.24],
+        [0, -0.24],
+        [0, 0],
+    ]) {
+        windX = x;
+        windZ = z;
+
+        fireFront.update(context);
+        fireFront.sync();
+
+        for (let i = 0; i < count; i++) {
+            const top = fireFront.uvs[i * 2 + 1] === 1;
+
+            assert.ok(
+                Math.abs(
+                    drift[i * 2] - (top ? x * 0.14 : 0)
+                ) < 1e-6
+            );
+
+            assert.ok(
+                Math.abs(
+                    drift[i * 2 + 1] - (top ? z * 0.14 : 0)
+                ) < 1e-6
+            );
+        }
+    }
+
+    assert.deepEqual(
+        Array.from(
+            fireFront.positions.slice(0, count * 3)
+        ),
+        originalPositions
+    );
+
+    windX = 0.24;
+
+    fireFront.update(context);
+    fireFront.sync();
+
+    const before = Array.from(drift);
+    const sampleCount = samples;
+
+    fireFront.sync();
+
+    assert.equal(samples, sampleCount);
+    assert.deepEqual(Array.from(drift), before);
+
+    fireFront.reset();
+    fireFront.sync();
+
+    assert.ok(drift.every(value => value === 0));
+
+    fireFront.dispose();
+});

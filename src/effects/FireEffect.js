@@ -134,6 +134,15 @@ export class FireEffect {
              HALF * COS60, 0, -HALF * SIN60,
             -HALF * COS60, 1,  HALF * SIN60,
              HALF * COS60, 1, -HALF * SIN60,
+
+                         // Soft top cap for near-overhead views.
+            -HALF, 0.24, -HALF,
+             HALF, 0.24, -HALF,
+             HALF, 0.24,  HALF,
+
+            -HALF, 0.24, -HALF,
+             HALF, 0.24,  HALF,
+            -HALF, 0.24,  HALF,
         ]);
 
         const uvs = new Float32Array([
@@ -163,6 +172,15 @@ export class FireEffect {
             0, 0,
             1, 1,
             0, 1,
+
+                        // Top cap
+            0, 0,
+            1, 0,
+            1, 1,
+
+            0, 0,
+            1, 1,
+            0, 1,
         ]);
 
         this.geometry.setAttribute(
@@ -173,6 +191,17 @@ export class FireEffect {
         this.geometry.setAttribute(
             'uv',
             new THREE.BufferAttribute(uvs, 2)
+        );
+
+                const topCapFlags = new Float32Array(
+            vertices.length / 3
+        );
+
+        topCapFlags.fill(1, topCapFlags.length - 6);
+
+        this.geometry.setAttribute(
+            'aTopCap',
+            new THREE.BufferAttribute(topCapFlags, 1)
         );
 
         // Per-particle instance attributes.
@@ -225,7 +254,7 @@ export class FireEffect {
             depthTest: true,
             depthWrite: false,
             side: THREE.DoubleSide,
-            blending: THREE.AdditiveBlending,
+            blending: THREE.NormalBlending,
             forceSinglePass: true,
         });
 

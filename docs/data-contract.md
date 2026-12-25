@@ -1,5 +1,14 @@
 # Hợp đồng dữ liệu
 
+## Tích hợp hiển thị trên feat/controller-final
+
+- `StepContext.surface` của cảnh giấy dùng `toWorld(u, v)` trả về vị trí {x, y, z} theo mét. AshEffect đọc các điểm chuyển 255 → 0 và lịch sử ô trong snapshot. Sau khi cháy hết, gió có thể nhấc tro nhẹ lên một lần mà không chạy lại mô hình nhiệt.
+- FireFront nội suy đường biên trên lưới tâm ô bằng Marching Squares. Hai ô chéo được tách riêng. Kiểm tra hai đầu và trung điểm đoạn với fineMask để loại đoạn trên lỗ. Phép nội suy không sửa snapshot hoặc điểm sinh hạt.
+- Lệnh `set-quality` thay đổi ngay lúc ready. Với running hoặc finished, lưu lựa chọn cuối ở `pendingQuality` đến reset, kể cả khi paused. Chọn lại mức đang dùng sẽ hủy yêu cầu. Cảnh báo được đưa ra bằng `onQuality(current, pending)`.
+- Chạy mẫu dùng hàng đợi lệnh có sẵn, reset trước các lệnh ignite. Không thêm trường bắt buộc vào dữ liệu JSON.
+
+## Hợp đồng nền
+
 **Phiên bản: 2.0.0. Đối tượng: một tờ giấy có lưới nhiệt UV cố định và mặt hiển thị cong.** Hợp đồng này thay thế v1.0.0 của bộ khung vật liệu trước. Lửa, khói, than hồng, vòng đời hạt và phối hợp hiệu ứng vẫn là yêu cầu Level 3.
 
 Đây là mô hình đồ họa game xấp xỉ, không phải mô phỏng hóa học chính xác. Heat không phải độ C. Các từ **phải/không được** là quy tắc kết nối; ngưỡng và tham số ghi gợi ý có thể hiệu chỉnh trong phạm vi đã công bố.
@@ -333,17 +342,21 @@ CurvedPaper biến dạng theo nhiệt và mức tiêu hao vật liệu. Chưa m
 
 ## 16. Quy tắc mở rộng (bản tích hợp C 3D)
 
-Các bổ sung dưới đây giữ nguyên `contractVersion: '2.0.0'` và 7 `phase` để tương thích ngược với fixture/shader hiện tại; nếu cả nhóm chốt bắt buộc trong schema chung sẽ nâng lên `2.1.0` đồng bộ validator, fixture và test.
+Các bổ sung dưới đây giữ nguyên `contractVersion: '2.0.0'` và 7 `phase` với vai trò **phần mở rộng tùy chọn** để tương thích ngược với fixture/shader hiện tại và tránh lệch phiên bản giữa 4 nhánh hoàn thiện cuối. Đề xuất nâng lên `2.1.0` nếu cả nhóm chốt bắt buộc `fineMask` và `StepContext.surface` trong mọi snapshot/fixture (khi đó cập nhật đồng bộ `defaults.js`, `contracts.js`, `assertSnapshot.js`, `paper-snapshot.v2.json` và test so khớp phiên bản).
 
-### 16.1 Mặt nạ nhị phân mịn (`src/shared/fineMask.js`)
+### 16.1 Mặt nạ nhị phân mịn (`src/shared/fineMask.js`) & Xác thực
 - `SimulationSnapshot` có thể đính kèm view chỉ đọc tùy chọn `fineMask: { cols, rows, subdivision, data }`:
-  - `subdivision` mặc định `4` (hỗ trợ `4..8`), `cols = surface.cols * subdivision`, `rows = surface.rows * subdivision` (ví dụ `256 × 192` cho lưới `64 × 48`).
-  - `data` là `Uint8Array(cols * rows)` mang giá trị nhị phân `255` (còn giấy) hoặc `0` (thủng), sẵn sàng đưa trực tiếp lên `THREE.DataTexture`.
-- Quy tắc thống nhất CPU/GPU:
+  - `subdivision`: số nguyên trong `[1, 8]` (constructor model mặc định `4`, cảnh chính dùng `8` → `512 × 384` cho lưới nhiệt `64 × 48`).
+  - `cols = surface.cols * subdivision`, `rows = surface.rows * subdivision`.
+  - `data` là `Uint8Array(cols * rows)` chỉ mang hai giá trị nhị phân `0` (thủng) hoặc `255` (còn giấy).
+- **Xác thực (`src/shared/assertSnapshot.js`):**
+  - Snapshot thiếu `fineMask` (`undefined`, ví dụ `paper-snapshot.v2.json`) vẫn hợp lệ.
+  - Khi `fineMask` có mặt, `assertSnapshot` kiểm tra đầy đủ `subdivision` nguyên `1..8`, `cols/rows`, kiểu `Uint8Array` đúng độ dài và toàn bộ phần tử chỉ chứa `0`/`255`. Chỉ gọi xác thực toàn phần ở bước khởi tạo/reset hoặc trong test, không quét toàn bộ mặt nạ mỗi khung hình.
+  - Khi lưu/đọc snapshot qua JSON, gọi `hydrateSnapshotFineMask(snapshot)` để chuyển mảng dữ liệu JSON về lại `Uint8Array` trước khi sử dụng hoặc xác thực.
+- **Quy tắc thống nhất CPU/GPU:**
   - Ô nguyên (`coverage >= 1 - 1e-6`) luôn giữ kín (`255`); ô `gone` luôn rỗng (`0`).
-  - Ô đang rã (`0 < coverage < 1`) nội suy song tuyến `coverage` tại tâm điểm mịn và so với ngưỡng tĩnh theo tọa độ UV và `seed` (đổi độ phân giải lưới nhiệt không làm đổi kích thước vết rã).
+  - Ô đang rã (`0 < coverage < 1`) nội suy song tuyến `coverage` tại tâm điểm mịn và so với ngưỡng tĩnh theo tọa độ UV và `seed`; việc chuẩn hóa ô vừa rỗng toàn bộ điểm mịn (`onCellDepleted`) được thực hiện **sau lượt nội suy** để kết quả không phụ thuộc hướng duyệt lưới.
   - Đơn điệu chỉ xóa thêm điểm (`255 -> 0`); chỉ `reset()` mới phục hồi.
-  - Khi ô nhiệt mất điểm mịn cuối cùng (`presentCounts[cellId] === 0`), `CombustionModel` chuẩn hóa ô đó sang `gone` ngay lập tức.
   - `CombustionModel.ignite()` và `PaperMask.sample()` cùng gọi `isFineMaskPresentAtUV(fineMask, u, v)`: nếu UV rơi vào phần thủng bên trong một ô vẫn còn giấy thì trả `present = false` / `reason = 'hole'` ngay.
 
 ### 16.2 Tín hiệu kết thúc mô phỏng (`CombustionModel.hasPendingActivity()`)

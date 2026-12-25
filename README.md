@@ -2,22 +2,17 @@
 
 Dự án JavaScript/Three.js cho nhóm 4 người. Đối tượng bắt buộc: **tờ giấy**. Phạm vi: lửa, khói, viền than hồng, tàn cháy, cháy lan và vật liệu bị mất tạo lỗ thủng.
 
-**Bản tích hợp TV4 · `feat/paper-controller`**
+**Bản ghép bốn thành viên · `feat/controller-final`**
 
-Nhấp vào tờ giấy để châm, hoặc bấm **Châm giữa giấy** để nhóm cùng kiểm tra UV (0.5, 0.5). Ô đã chọn cập nhật trạng thái và độ phủ theo thời gian. Khi ô đó đã thủng, châm lại sẽ bị chặn. **Đặt lại** khôi phục giấy nguyên 64 × 48 và giữ lựa chọn camera, tốc độ, gió, chất lượng và trạng thái tạm dừng.
+Nhấp vào giấy hoặc chọn **Châm giữa giấy**. Giấy cong, đổi màu và thủng theo mặt nạ 512 × 384. Đèn chiếu theo lửa và than nóng. Tàn bay lên và tro rơi là hai hệ riêng. Tro nguội nằm lại trên nền cho tới khi đặt lại. Gió điều khiển hình ảnh lửa, khói, tàn và tro. Mô hình lan nhiệt hiện độc lập với gió.
 
-`SceneController` chạy `CombustionModel` theo bước 1/60 giây. Mỗi bước tạo nguồn từ cùng snapshot cho lửa, khói và tàn. Trước khi vẽ, `FireLight` dùng nguồn mới nhất để chiếu nền theo lửa và than hồng. Mở **Thống kê** để xem cường độ đèn và số hạt từng hệ. Dữ liệu mẫu chỉ dùng cho kiểm thử.
+## Trình diễn
 
-## Bắt đầu vòng cải thiện
-
-Trong bản clone của nhóm, hãy lưu công việc đang làm trước khi chuyển nhánh. Khi bản tích hợp chưa vào `main`, mỗi thành viên tạo nhánh riêng từ cùng mốc. Ví dụ cho Lan
-
-```sh
-git fetch origin
-git switch -c feat/combustion-v2 origin/feat/paper-controller --no-track
-```
-
-Uy và Diệp thay tên nhánh mới bằng `feat/fire-visual-v2` và `feat/particle-v2`. Dùng `git push -u origin HEAD` khi sẵn sàng chia sẻ nhánh của mình. Nếu mở PR trước khi TV4 vào `main`, chọn nhánh đích `feat/paper-controller` để người review chỉ thấy phần cải thiện. Kiểm tra lại nhánh đích khi TV4 đã vào `main`.
+- **Chạy mẫu** bắt đầu lượt mới ở 1×, gió 0, bề mặt giấy và áp dụng chất lượng đang chọn. A thử nguồn nhiệt yếu, B châm tâm, C cháy rồi tự tắt, D châm hai điểm đồng thời.
+- **P** chuyển giữa toàn bộ giao diện và cảnh trình diễn. Di chuột hoặc chạm vào cảnh để hiện thanh điều khiển. **G** bật/tắt lưới, **H** về góc chéo, **F** chuyển toàn màn hình nếu trình duyệt hỗ trợ. Phím cách dừng/tiếp tục khi tiêu điểm ở cảnh.
+- **Đặt lại** giữ góc nhìn, gió, tốc độ và trạng thái tạm dừng. Khi đang dừng hãy chọn **Tiếp tục** để nguồn nhiệt bắt đầu tác động.
+- Trước khi châm, chất lượng thay đổi ngay. Trong hoặc sau lượt cháy, lựa chọn mới chờ **Đặt lại** hoặc **Chạy mẫu**. Chọn lại mức hiện tại để hủy.
+- Chọn **Ngang** để quan sát tro rơi, **Từ trên** để kiểm tra lỗ. Khi tàn, tăng gió lên 0,49 m/s để thử cuốn tro nhẹ. Mở **Thống kê** để kiểm tra số hạt và thời gian dựng hình.
 
 ## Chạy dự án
 

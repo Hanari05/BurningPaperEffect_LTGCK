@@ -1,3 +1,4 @@
+import { AshEffect } from '../effects/AshEffect.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PaperMaterial } from '../effects/PaperMaterial.js';
@@ -23,9 +24,11 @@ export function createScene(canvas, snapshot) {
     new THREE.MeshStandardMaterial({ color: '#161e25', roughness: 1 }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.001;
+  const ash = new AshEffect({scene,snapshot,groundY:ground.position.y});
   const grid = new THREE.GridHelper(1.2, 24, '#454d57', '#2b343e');
   scene.add(paper, ground, grid, new THREE.HemisphereLight(0xdbe6ff, 0x39291e, 1.6));
 
+  let gridEnabled = true;
   let pixelRatioLimit = 1;
   function resize() {
     const width = Math.max(1, canvas.clientWidth);
@@ -40,7 +43,7 @@ export function createScene(canvas, snapshot) {
   function setCameraView(view) {
     if (view === 'top') camera.position.set(0, 0.54, 0.0001);
     else if (view === 'below') camera.position.set(0.15,-0.31,0.35);
-    else if (view === 'side') camera.position.set(0.07,0.126,0.415);
+    else if (view === 'side') camera.position.set(0.04,0.087,0.407);
     else camera.position.set(0.155, 0.308, 0.36);
     orbit.update();
     camera.updateMatrixWorld();
@@ -51,14 +54,17 @@ export function createScene(canvas, snapshot) {
   setCameraView('angled');
   resize();
   return {
-    scene, renderer, camera, paperMaterial, paper, surface, setCameraView,
+    scene, renderer, camera, paperMaterial, paper, surface, setCameraView, ash,
+    showGrid(visible) { gridEnabled = visible; },
     setPixelRatioLimit(limit) { pixelRatioLimit = limit; resize(); },
     render() {
-      grid.visible=ground.visible=camera.position.y>snapshot.surface.height+.012;
+      ground.visible = camera.position.y > snapshot.surface.height + .012;
+      grid.visible = gridEnabled && ground.visible;
       renderer.render(scene, camera);
     },
     dispose() {
       observer.disconnect();
+      ash.dispose();
       orbit.dispose();
       paper.geometry.dispose();
       paperMaterial.dispose();

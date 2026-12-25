@@ -1,5 +1,46 @@
 # Bảng kiểm tích hợp TV4
 
+## Bản P1/P2 dựa trên 506541d
+
+- 153/153 test Node. Build HTML độc lập. Trên Chrome ngoại tuyến, châm tâm ở gió 0 và tạm dừng giây 8. Chọn Cao từ Cân bằng giữ nguyên 577 lửa, 513 khói, 14 tàn, 87 tro đang rơi và 71 đã đọng. Sau reset, giới hạn chuyển thành 896/2048/128. Chọn lại mức hiện tại hủy việc đổi.
+- Chạy mẫu A không bén. B tàn khoảng 20,8 s, còn 1083 mảnh trên nền. C kiểm tra khói khi nguồn nhỏ. D kiểm tra hai điểm. So các góc nhìn, dùng P, G, H, F và thử điều khiển trên màn hình hẹp.
+- Đối chiếu mẫu Node ở commit 506541d, seed 2026, 1/60 s, gió 0, Cân bằng. Đỉnh lửa/khói/tàn của B là 599/992/19, D là 802/1190/23. Không bỏ lượt do đầy. Đây là số liệu nền, cần đo FPS riêng trên máy thi.
+- Kết quả và hướng dẫn dưới đây thuộc các phiên bản cũ. Quy tắc đổi chất lượng giữa lượt đã được thay thế như trên.
+
+## Nghiệm thu nhánh feat/controller-final (lịch sử)
+
+Mốc code [6e454d9](https://github.com/Hanari05/BurningPaperEffect_LTGCK/commit/6e454d976e0c4ab46f1d86d4811323f8ebb3b94a) trên nền C 3D `3d5d6d1`. Kết quả này dành cho TV4 trước khi nhận các PR cuối của TV1–TV3. Các mục phía dưới về cảnh cũ chỉ để đối chiếu.
+
+### Tái hiện bằng Node.js 24
+
+Chạy `npm.cmd ci`, `npm.cmd test`, `npm.cmd run build` và `node scripts/benchmark-tv4.mjs`. Bộ test cục bộ đạt 134/134. Script dùng seed 2026, lưới 64 × 48, mask 512 × 384, bước 1/60 s, Cân bằng. A châm tâm yếu (power 0,1 trong 0,1 s), B châm tâm mặc định, C châm UV (0.259, 0.832), D châm đồng thời (0.3, 0.5) và (0.7, 0.5). Mặc định bán kính 0,012 m, power 1 trong 0,75 s. Gió 0,24 dùng góc 99° và độ giật 0,25. Gió 0,05 theo +X.
+
+| Ca | Gió m/s | Bén (s) | Ô gone đầu (s) | Model nghỉ (s) | Hết hạt và phản ứng (s) | Đỉnh lửa/khói/tàn | Lượt bỏ | CPU ms/bước |
+|---|---:|---:|---:|---:|---:|---|---|---:|
+| A | 0 | — | — | 0,10 | 0,10 | 0/0/0 | 0/0/0 | 6,60 |
+| B | 0 | 0,47 | 4,12 | 16,87 | 21,22 | 599/1002/19 | 0/0/0 | 2,40 |
+| C | 0 | 0,47 | — | 7,78 | 9,50 | 6/5/0 | 0/0/0 | 1,36 |
+| C | 0,24 | 0,47 | — | 7,78 | 9,50 | 6/5/0 | 0/0/0 | 1,15 |
+| D | 0 | 0,45 | 3,72 | 13,87 | 17,82 | 802/1201/23 | 0/0/0 | 2,56 |
+| B | 0,05 | 0,47 | 4,12 | 16,87 | 21,22 | 599/1002/19 | 0/0/0 | 2,11 |
+
+CPU gồm model, cập nhật bề mặt, nguồn và ba hệ hạt. Chưa tính gửi dữ liệu lên GPU hoặc render. Ca A chỉ 6 bước nên chịu chi phí khởi động. Thời gian trong UI có thể nhỉnh hơn vì controller kiểm tra cả đèn và đợi hết nhóm bước trong khung hình. Lượt B ghi clip dừng ở 21,30 s.
+
+### Ngân sách và WebGL
+
+Tại rate lửa 100.000, khi thử giới hạn 384 / 512 / 768 / 896, số bỏ tương ứng ở B là 1.685 / 382 / 0 / 0 và D là 3.036 / 1.746 / 81 / 0. Khói D bị bỏ 179 lượt ở mức 1.024. Chọn Cân bằng 832 / 1.280 / 64, Cao 896 / 2.048 / 128. Giữ rate của phương án C và gió mặc định 0 để quan sát độ xoáy. Thay đổi chất lượng tạo lại pool nên có thể làm biến mất hạt đang bay. Đổi trước khi châm để so sánh.
+
+- [x] Windows, Intel HD Graphics 530 qua ANGLE D3D11, Edge 159.0.4402.72 chạy ẩn, 1280 × 760, DPR 1. Đo số khung RAF trong cửa sổ 3 giây từ khoảng giây mô phỏng thứ 5, một lượt mỗi mức, ca B. Thấp 59,64 FPS, Cân bằng 60,03 FPS, Cao 59,69 FPS. Đo lại nếu đổi máy, độ phân giải hoặc shader.
+- [x] Mở file ngoại tuyến trên Chrome 143.0.7499.40 và Edge, không gặp lỗi console hoặc tải từ HTTP. Chrome kiểm tra kéo và zoom không châm nhầm, nhấp trên và dưới đều khởi động lượt. Test tự động kiểm tra lỗ, tro trơ và hai UV sát nhau thuộc cùng ô ở cả hai mặt.
+- [x] Sau khi làm nóng, 10 lượt châm → tạm dừng → đặt lại và chuỗi Thấp → Cân bằng → Cao → Cân bằng giữ 7 geometry, 4 texture, 7 program khi so cùng điều kiện. Đây chỉ là số tài nguyên WebGL quan sát được. Test Node kiểm tra một đèn, reset, đổi tab, châm lại lúc pause và tốc độ 0,25×/4× ở 60 khung/s. Đồng hồ giới hạn 8 bước/khung nên tốc độ 4× có thể hụt khi FPS thấp.
+- [ ] Sau khi có PR cuối của các thành viên, chạy lại trên nhánh tích hợp và máy thi. Đối chiếu màu lửa, độ lệch khói ở gió 0 và 0,05, rồi thống nhất preset với Uy và Diệp.
+
+### Minh chứng
+
+[Chéo](images/tv4-final/angled.png) · [Trên](images/tv4-final/top.png) · [Ngang](images/tv4-final/side.png) · [Dưới](images/tv4-final/below.png) · [Màn hình 390 px](images/tv4-final/mobile.png) · [Clip châm tâm đến khi hết khói](images/tv4-final/tv4.mp4)
+
+Bốn ảnh cùng thời điểm tạm dừng 8 s. Clip lấy mẫu canvas mỗi 0,1 s mô phỏng, mã hóa 10 khung/s. Dùng số đo RAF ở trên để đánh giá hiệu năng.
+
 ## Cảnh chung ngày 13/12/2026
 
 Nhánh `feat/paper-controller` đã ghép `main` tại `fdbad77`. Bản này chạy mô hình thật, seed 2026, giấy 64 × 48. Các kết quả cũ ở phần sau chỉ áp dụng cho cảnh mẫu.

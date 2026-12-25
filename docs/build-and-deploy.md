@@ -2,6 +2,13 @@
 
 Bản tích hợp TV4 dùng chung một đầu ra **dist/index.html** để mở trực tiếp và triển khai. Cảnh dùng mô hình cháy, lửa, ánh sáng, khói và tàn thật. Chọn **Châm giữa giấy** để kiểm tra sau khi mở.
 
+## Bản thử TV4 trên feat/controller-final
+
+1. Lấy đúng commit của PR, chạy `npm.cmd ci`, `npm.cmd test`, `node scripts/benchmark-tv4.mjs` và `npm.cmd run build`. Đối chiếu [bảng nghiệm thu](test-checklist.md). Kết quả phải có `Single-file OK`.
+2. Chép riêng `dist/index.html` sang thư mục trống, ngắt mạng rồi mở bằng Chrome và Edge. Kiểm tra giao diện **Chưa châm**, gió 0,00 m/s và đồng hồ 0,00 s. Châm giữa giấy, tạm dừng ở 8 s và đổi qua bốn góc nhìn. Tiếp tục tới **Đã tàn**. Đồng hồ dừng nhưng camera vẫn dùng được. Đặt lại rồi thử châm gần mép, chờ tàn và châm lại phần còn nhiên liệu.
+3. Nén mã nguồn theo commit đã kiểm thử bằng `git archive --format=zip --output=../PaperFire-TV4-source.zip HEAD`. Giữ file HTML đã build riêng. Không đưa bản build hay file cá nhân vào Git.
+4. PR của Hân nhận vào `feat/paper-controller`. Sau khi ghép đủ các nhánh cuối, chạy lại bước 1–3 từ chính commit tích hợp. Chỉ đưa lên `main` và Pages sau khi nhóm chốt phát hành.
+
 ## 1. Cài và phát triển
 
 Máy phát triển cần Node.js 24 hoặc môi trường tương thích Node >=22.12.0, cùng npm.

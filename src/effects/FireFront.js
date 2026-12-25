@@ -1,3 +1,4 @@
+import { isFineMaskPresentAtUV } from '../shared/fineMask.js';
 import * as THREE from 'three';
 
 import { isMaterialPresent } from '../shared/paperRules.js';
@@ -48,6 +49,7 @@ export class FireFront {
         this.positions = null;
         this.uvs = null;
         this.intensities = null;
+        this.windDrifts = null;
 
         this.cellIntensities = null;
         this.cellCenters = null;
@@ -121,6 +123,9 @@ export class FireFront {
         this.intensities =
             new Float32Array(maxVertices);
 
+        this.windDrifts =
+            new Float32Array(maxVertices * 2);
+
         this.cellIntensities =
             new Float32Array(cellCount);
 
@@ -152,6 +157,12 @@ export class FireFront {
                 1
             ).setUsage(THREE.DynamicDrawUsage)
         );
+        this.geometry.setAttribute(
+    'aWindDrift',
+    new THREE.BufferAttribute(
+        this.windDrifts, 2
+    ).setUsage(THREE.DynamicDrawUsage)
+);
 
         this.geometry.setDrawRange(0, 0);
 
@@ -257,6 +268,109 @@ export class FireFront {
         this.edgeCount++;
     }
 
+    // Marching squares on the dual grid. Ghost cells close contours along the sheet.
+    // Interpolate the signed field only for rendering; never edit combustion or spawn points.
+    _traceContour(mask) {
+        const { cols, rows, length, width, height } = this.surface;
+        const field = this.cellIntensities;
+        const sample = (x, y) => x < 0 || x >= cols || y < 0 || y >= rows
+            ? 0 : field[y * cols + x];
+        // Use a negative exterior and a bounded interior value. Weak fires shrink
+        // towards their anchor, including the final sliver of a burning cell.
+        const cross = (a, b) => {
+            const inside = Math.sqrt(Math.max(a, b));
+            const t = Math.max(.14, inside / (inside + 1));
+            return a > 0 ? t : 1 - t;
+        };
+        const present = (u, v) => !mask || isFineMaskPresentAtUV(mask, u, v);
+        const segment = (u, v, s, t, intensity) => {
+            if (!present(u,v) || !present(s,t) || !present((u+s)/2,(v+t)/2)) return;
+            const cell = Math.min(rows-1, Math.floor((v+t)*.5*rows)) * cols
+                + Math.min(cols-1, Math.floor((u+s)*.5*cols));
+            this._appendEdge((u-.5)*length, (v-.5)*width,
+                (s-.5)*length, (t-.5)*width, field[cell] > 0 ? this.cellCenters[3*cell+1] : height, intensity);
+        };
+        for (let y=-1; y<rows; y++) {
+            for (let x=-1; x<cols; x++) {
+                const a=sample(x,y), b=sample(x+1,y);
+                const c=sample(x+1,y+1), d=sample(x,y+1);
+                const code=(a>0?1:0)|(b>0?2:0)|(c>0?4:0)|(d>0?8:0);
+                if (code===0 || code===15) continue;
+                const u=(x+.5)/cols, v=(y+.5)/rows;
+                const top=(x+.5+cross(a,b))/cols, bottom=(x+.5+cross(d,c))/cols;
+                const left=(y+.5+cross(a,d))/rows, right=(y+.5+cross(b,c))/rows;
+                const u1=(x+1.5)/cols, v1=(y+1.5)/rows;
+                const power=Math.max(a,b,c,d);
+                // Diagonally adjacent burning cells remain disconnected.
+                switch (code) {
+                    case 1: case 14: segment(top,v,u,left,power); break;
+                    case 2: case 13: segment(top,v,u1,right,power); break;
+                    case 3: case 12: segment(u,left,u1,right,power); break;
+                    case 4: case 11: segment(u1,right,bottom,v1,power); break;
+                    case 6: case 9: segment(top,v,bottom,v1,power); break;
+                    case 7: case 8: segment(u,left,bottom,v1,power); break;
+                    case 5:
+                        segment(top,v,u,left,a);
+                        segment(u1,right,bottom,v1,c);
+                        break;
+                    case 10:
+                        segment(top,v,u1,right,b);
+                        segment(u,left,bottom,v1,d);
+                        break;
+                }
+            }
+        }
+    }
+
+    _updateWindDrifts(context) {
+    this.windDrifts.fill(
+        0, 0, this.vertexCount * 2
+    );
+
+    if (!context.wind?.sample) return;
+
+    const sampleBottom = index => {
+        const offset = index * 3;
+
+        const wind = context.wind.sample({
+            x: this.positions[offset],
+            y: this.positions[offset + 1],
+            z: this.positions[offset + 2],
+        }, context.simTime);
+
+        let dx = wind.x * 0.14;
+        let dz = wind.z * 0.14;
+
+        const magnitude = Math.hypot(dx, dz);
+        const limit = this.maxHeight * 0.90;
+
+        if (magnitude > limit) {
+            const scale = limit / magnitude;
+            dx *= scale;
+            dz *= scale;
+        }
+
+        return { dx, dz };
+    };
+
+    const writeDrift = (index, drift) => {
+        this.windDrifts[index * 2] = drift.dx;
+        this.windDrifts[index * 2 + 1] = drift.dz;
+    };
+
+    for (let first = 0;
+         first < this.vertexCount;
+         first += 6) {
+
+        const drift1 = sampleBottom(first);
+        const drift2 = sampleBottom(first + 1);
+
+        writeDrift(first + 2, drift2);
+        writeDrift(first + 4, drift2);
+        writeDrift(first + 5, drift1);
+    }
+}
+
     update(context) {
         if (this.disposed) return;
 
@@ -277,12 +391,7 @@ export class FireFront {
 
         this._ensureGeometry(surface);
 
-        const {
-            length,
-            width,
-            cols,
-            rows,
-        } = surface;
+        const {cols, rows} = surface;
 
         const cellCount = cols * rows;
 
@@ -355,106 +464,8 @@ export class FireFront {
         this.vertexCount = 0;
         this.edgeCount = 0;
 
-        const halfWidth =
-            length / cols * 0.5;
-
-        const halfDepth =
-            width / rows * 0.5;
-
-        // Only exposed edges create flame ribbons.
-        // Shared edges between two burning cells are skipped.
-        for (let id = 0; id < cellCount; id++) {
-            const intensity =
-                this.cellIntensities[id];
-
-            if (intensity <= 0) continue;
-
-            const row = Math.floor(id / cols);
-            const col = id % cols;
-
-            const offset = id * 3;
-
-            const cx = this.cellCenters[offset];
-            const cy = this.cellCenters[offset + 1];
-            const cz = this.cellCenters[offset + 2];
-
-            const left = col > 0
-                ? id - 1
-                : -1;
-
-            const right = col < cols - 1
-                ? id + 1
-                : -1;
-
-            const back = row > 0
-                ? id - cols
-                : -1;
-
-            const front = row < rows - 1
-                ? id + cols
-                : -1;
-
-            // Left boundary.
-            if (
-                left < 0 ||
-                this.cellIntensities[left] <= 0
-            ) {
-                this._appendEdge(
-                    cx - halfWidth,
-                    cz - halfDepth,
-                    cx - halfWidth,
-                    cz + halfDepth,
-                    cy,
-                    intensity
-                );
-            }
-
-            // Right boundary.
-            if (
-                right < 0 ||
-                this.cellIntensities[right] <= 0
-            ) {
-                this._appendEdge(
-                    cx + halfWidth,
-                    cz - halfDepth,
-                    cx + halfWidth,
-                    cz + halfDepth,
-                    cy,
-                    intensity
-                );
-            }
-
-            // Back boundary.
-            if (
-                back < 0 ||
-                this.cellIntensities[back] <= 0
-            ) {
-                this._appendEdge(
-                    cx - halfWidth,
-                    cz - halfDepth,
-                    cx + halfWidth,
-                    cz - halfDepth,
-                    cy,
-                    intensity
-                );
-            }
-
-            // Front boundary.
-            if (
-                front < 0 ||
-                this.cellIntensities[front] <= 0
-            ) {
-                this._appendEdge(
-                    cx - halfWidth,
-                    cz + halfDepth,
-                    cx + halfWidth,
-                    cz + halfDepth,
-                    cy,
-                    intensity
-                );
-            }
-        }
-
+        this._traceContour(snapshot.fineMask);
+        this._updateWindDrifts(context);
         this.simTime = context.simTime;
     }
 
@@ -469,6 +480,9 @@ export class FireFront {
 
         this.geometry.attributes
             .position.needsUpdate = true;
+
+        this.geometry.attributes
+            .aWindDrift.needsUpdate = true;
 
         this.geometry.attributes
             .uv.needsUpdate = true;
@@ -494,6 +508,7 @@ export class FireFront {
 
         this.cellIntensities?.fill(0);
         this.cellCenters?.fill(0);
+        this.windDrifts?.fill(0);
 
         this.geometry?.setDrawRange(0, 0);
 

@@ -45,7 +45,7 @@ vec4 sampleSmoothState(vec2 uv, vec4 fallbackState, out vec2 warmth) {
   vec2 base = floor(p);
   vec2 f = fract(p);
 
-  f = f * f * (3.0 - 2.0 * f);
+  // Linear weights avoid flattening the temperature gradient at each cell centre.
 
   vec4 result = vec4(0.0);
   float totalWeight = 0.0;
@@ -314,7 +314,11 @@ float frontFactor = smoothstep(
 float edgeGlow = glow * frontFactor;
 
 // Residual glow from hot char and cooling material.
-float residualGlow = glow * 0.12;
+// Fine charcoal specks light up only while the model still reports heat.
+float embers = smoothstep(.48, .78, fineGrain * .18 + scorchNoise * .28 + scorchDetail * .54);
+float afterglow = glow * smoothstep(.04, .42, heat) * (1.0 - smoothstep(.08,.6,fuel));
+float residualGlow = glow * .12 + afterglow * (.025 + .30 * embers);
+color += vec3(.88,.12,.012) * fringe * afterglow * (.30 + .70 * embers);
 
 vec3 emberColor = vec3(
   0.55, 0.025, 0.002

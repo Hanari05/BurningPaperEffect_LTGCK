@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { FixturePreview } from '../src/core/FixturePreview.js';
 import { SceneController } from '../src/core/SceneController.js';
 import { IgnitionController } from '../src/interaction/IgnitionController.js';
+import { Controls } from '../src/ui/Controls.js';
+import { DEFAULT_WIND } from '../src/config/defaults.js';
 import { PaperMask } from '../src/scene/PaperMask.js';
 
 const fixture = JSON.parse(readFileSync(new URL('../docs/fixtures/paper-snapshot.v2.json', import.meta.url), 'utf8'));
@@ -47,6 +49,28 @@ function setup({ real = false } = {}) {
   const send = (type, payload) => controller.enqueue({ type, payload });
   return { controller, events, send, preview };
 }
+
+test('khởi tạo thanh gió trước controller không phát lệnh sớm', () => {
+  class Input extends EventTarget {
+    get valueAsNumber() { return Number(this.value); }
+  }
+  const nodes = new Map();
+  const root = {
+    querySelector(id) {
+      if (!nodes.has(id)) nodes.set(id, new Input());
+      return nodes.get(id);
+    },
+    querySelectorAll: () => [],
+  };
+  const commands = [];
+  new Controls(root, { enqueue: command => commands.push(command) });
+  assert.equal(commands.length, 0);
+  assert.equal(nodes.get('#wind-speed-value').value, '0.00 m/s');
+  const speed = nodes.get('#wind-speed');
+  speed.value = '0.05';
+  speed.dispatchEvent(new Event('input'));
+  assert.deepEqual(commands, [{ type: 'set-wind', payload: { ...DEFAULT_WIND, speed: 0.05 } }]);
+});
 
 test('fixture 64×48 có lỗ, nguồn chỉ khói và reset sang giấy nguyên', () => {
   const { controller, send, preview } = setup();
@@ -92,8 +116,8 @@ test('lệnh áp dụng theo thứ tự trước substep và chuyển tiếp k�
   controller.frame(dt);
   assert.deepEqual(events, [
     ['model ignite', 0.1], ['result', 'hole'], ['wind settings', { speed: 0.2 }],
-    'model step', ['effect', dt, dt, dt], ['paper', 1], 'effect sync',
-    ['light sync', 1, controller.sources.length], 'render',
+    'effect sync',
+    ['light sync', 0, controller.sources.length], 'render',
   ]);
 });
 
@@ -107,7 +131,7 @@ test('reset bỏ ignite trước nó, giữ lựa chọn UI và nhận ignite sa
   send('ignite', { u: 0.5 });
   controller.frame(0.1);
   assert.deepEqual(events, [
-    ['effect dispose', 1024], ['dpr', 1], 'model reset', 'effect reset', 'light reset', 'wind reset', ['paper', 0],
+    ['effect dispose', 1280], ['dpr', 1], 'model reset', 'effect reset', 'light reset', 'wind reset', ['paper', 0],
     ['result', 'reset'], ['model ignite', 0.5], ['result', 'accepted'], 'effect sync', ['light sync', 0, 0], 'render',
   ]);
   assert.equal(controller.settings.timeScale, 2);
@@ -120,8 +144,34 @@ test('reset bỏ ignite trước nó, giữ lựa chọn UI và nhận ignite sa
   assert.equal(controller.clock.simTime, 2 / 60);
 });
 
+test('chỉ bắt đầu khi châm hợp lệ và chờ đèn tắt sau bước cuối', () => {
+  const { controller, send } = setup({ real: true });
+  controller.model.hasPendingActivity = () => false;
+  controller.effects.smoke.getStats = () => ({ alive: 0 });
+  controller.frame(0.1);
+  assert.equal(controller.clock.simTime, 0);
+  send('ignite', { u: 0.1 });
+  controller.frame(0.1);
+  assert.equal(controller.runState, 'ready');
+  send('ignite', { u: 0.5 });
+  controller.fireLight.light.intensity = 0.01;
+  controller.frame(0.1);
+  assert.equal(controller.runState, 'running');
+  controller.fireLight.light.intensity = 0;
+  controller.frame(0.1);
+  assert.equal(controller.runState, 'finished');
+  const time = controller.clock.simTime;
+  controller.frame(0.1);
+  assert.equal(controller.clock.simTime, time);
+  send('reset');
+  controller.frame(0.1);
+  assert.equal(controller.runState, 'ready');
+  controller.dispose();
+});
+
 test('đổi tab và dispose xóa backlog, giữ pause và thu hồi effect một lần', () => {
   const { controller, send, events } = setup({ real: true });
+  send('ignite', { u: 0.5 });
   controller.frame(0.01);
   assert.ok(controller.clock.accumulator > 0);
   controller.setVisible(false);

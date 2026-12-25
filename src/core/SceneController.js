@@ -9,19 +9,23 @@ const restartsRun = ({ type }) => type === 'reset' || type === 'load-fixture';
 
 /** Sở hữu một đồng hồ và một vòng RAF cho cả cảnh. Mô hình/hiệu ứng được truyền qua API chung. */
 export class SceneController {
-  constructor({ model, preview, view, wind, fireLight, createEffects, debug, onIgnition, onError }) {
-    Object.assign(this, { model, preview, view, wind, fireLight, createEffects, debug, onIgnition, onError });
+  constructor({ model, preview, view, wind, fireLight, createEffects, debug, onIgnition, onError, onFinish }) {
+    Object.assign(this, { model, preview, view, wind, fireLight, createEffects, debug, onIgnition, onError, onFinish });
     this.clock = new SimulationClock();
     this.settings = { paused: DEFAULT_RUNTIME.paused, timeScale: DEFAULT_RUNTIME.timeScale };
     this.commands = [];
+    this.runState = 'ready';
     this.snapshot = this.readSnapshot(0, true);
     this.surface = view.surface ?? new PaperSurface(this.snapshot.surface);
     this.mask = new PaperMask(this.snapshot);
     this.sources = this.surface.createSources(this.snapshot);
+    this.pendingQuality = null;
     this.setQuality(DEFAULT_QUALITY);
   }
 
   enqueue(command) { this.commands.push(command); }
+
+  isResetPending() { return this.commands.some(command => command.type === 'reset'); }
 
   readSnapshot(expectedTime, validate = false) {
     const snapshot = this.model.getSnapshot();
@@ -53,10 +57,17 @@ export class SceneController {
     if (type === 'load-fixture') this.preview.loadFixture({ seed });
     else this.model.reset({ seed });
 
+    this.runState = 'ready';
     this.clock.reset();
     this.snapshot = this.readSnapshot(0, true);
+    if (this.pendingQuality) {
+      this.setQuality(this.pendingQuality);
+      this.pendingQuality = null;
+      this.onQuality?.(this.quality, null);
+    }
     this.sources = this.surface.createSources(this.snapshot);
     for (const effect of Object.values(this.effects)) effect.reset({ seed: this.snapshot.seed });
+    this.view.ash?.reset(this.snapshot);
     this.fireLight.reset();
     this.wind.reset({ seed: this.snapshot.seed });
     this.syncPaper();
@@ -74,6 +85,7 @@ export class SceneController {
         case 'ignite':
           if (index > lastRestart) {
             const result = this.preview ? { accepted: false, reason: 'preview' } : this.model.ignite(payload);
+            if (result.accepted) this.runState = 'running';
             this.onIgnition(result, payload);
           }
           break;
@@ -94,7 +106,15 @@ export class SceneController {
         case 'set-wind': this.wind.setSettings(payload); break;
         case 'set-time-scale': this.settings.timeScale = payload.timeScale; break;
         case 'set-debug-mode': this.view.paperMaterial.setDebugMode(payload.mode); break;
-        case 'set-quality': this.setQuality(payload.quality); break;
+        case 'set-quality': {
+          const next = payload.quality;
+          if (!Object.hasOwn(QUALITY_PRESETS, next)) break;
+          // A pool owns its particles. Do not replace it while the scene is in use.
+          if (this.runState === 'ready' || this.preview) this.setQuality(next);
+          this.pendingQuality = next === this.quality ? null : next;
+          this.onQuality?.(this.quality, this.pendingQuality);
+          break;
+        }
         case 'set-view': this.view.setCameraView(payload.view); break;
       }
     });
@@ -105,22 +125,43 @@ export class SceneController {
     const frameStart = performance.now();
     const rebaseTime = this.drainCommands();
     const effects = Object.values(this.effects);
-    const tick = this.clock.advance(rebaseTime ? 0 : wallDt, this.settings, (dt, nextTime) => {
+    // Keep the render loop and event queue alive even when simulation time is frozen.
+    const paused = this.settings.paused || (!this.preview && this.runState !== 'running');
+    let stepMs = 0;
+    const tick = this.clock.advance(rebaseTime ? 0 : wallDt, { ...this.settings, paused }, (dt, nextTime) => {
+      const start = performance.now();
       this.model.step(dt);
       this.snapshot = this.readSnapshot(nextTime);
       if (!this.preview) this.sources = this.surface.createSources(this.snapshot);
       const context = { simTime: nextTime, snapshot: this.snapshot, sources: this.sources, wind: this.wind, surface: this.surface };
       for (const effect of effects) effect.step(dt, context);
+      if (!this.preview) this.view.ash?.step(dt, context);
+      stepMs += performance.now() - start;
     });
     if (tick.steps > 0 && !this.preview) this.syncPaper();
     for (const effect of effects) effect.sync(tick.alpha);
+    if (this.runState === 'finished' && !this.settings.paused && !rebaseTime) {
+      this.view.ash?.afterBurn(Math.min(.1,wallDt)*this.settings.timeScale,this.wind,this.snapshot.simTime);
+    }
+    this.view.ash?.sync();
+    const ash = this.view.ash?.getStats();
     this.fireLight.sync(this.snapshot, this.sources);
+    if (tick.steps && !this.preview && this.runState === 'running'
+        && this.model.hasPendingActivity?.() === false
+        && this.fireLight.light.intensity === 0
+        && (!ash || ash.alive === 0)
+        && effects.every(effect => effect.getStats().alive === 0)) {
+      this.runState = 'finished';
+      this.onFinish?.();
+      this.clock.clearBacklog();
+    }
     this.view.render();
     this.debug.sync({
       wallDt: rebaseTime ? 0 : wallDt, cpuMs: performance.now() - frameStart, tick,
-      snapshot: this.snapshot, mode: this.preview?.mode ?? 'simulation',
+      snapshot: this.snapshot, stepMs, mask: this.mask,
+      mode: this.settings.paused ? 'paused' : (this.preview?.mode ?? this.runState),
       sourceCount: this.sources.length, lightIntensity: this.fireLight.light.intensity,
-      effects: this.effects, rendererInfo: this.view.renderer.info,
+      ash, effects: this.effects, rendererInfo: this.view.renderer.info,
     });
   }
 
