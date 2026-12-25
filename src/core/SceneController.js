@@ -25,6 +25,8 @@ export class SceneController {
 
   enqueue(command) { this.commands.push(command); }
 
+  isResetPending() { return this.commands.some(command => command.type === 'reset'); }
+
   readSnapshot(expectedTime, validate = false) {
     const snapshot = this.model.getSnapshot();
     if (validate) assertSnapshot(snapshot);

@@ -1,3 +1,4 @@
+import { IgnitionController } from '../src/interaction/IgnitionController.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -145,4 +146,34 @@ test('châm gần mép, ánh than còn khi hết lửa, đèn tắt và hạt t�
   send('set-paused', { paused: false });
   advance(1);
   assert.ok(controller.snapshot.simTime > ended);
+});
+
+test('châm ngay sau reset dùng giấy mới, châm vào lỗ khi không reset vẫn bị chặn', t => {
+  const { controller, send, advance } = setup(t);
+  const selections = [];
+  const results = [];
+  controller.onIgnition = result => results.push(result.reason);
+  const picking = new IgnitionController({
+    canvas: new EventTarget(), mask: controller.mask,
+    isResetPending: () => controller.isResetPending(),
+    enqueue: command => controller.enqueue(command),
+    onSelection: selection => selections.push(selection.reason),
+  });
+  const center = { x: 0.5, y: 0.5 };
+  picking.selectUV(center);
+  advance(7);
+  assert.equal(controller.mask.sample(.5, .5).present, false);
+  picking.selectUV(center);
+  assert.equal(selections.at(-1), 'hole');
+  assert.equal(controller.commands.length, 0);
+
+  send('reset');
+  picking.selectUV(center);
+  controller.frame(.1);
+  assert.deepEqual(results.slice(-2), ['reset', 'accepted']);
+  assert.equal(controller.runState, 'running');
+  assert.equal(controller.snapshot.simTime, 0);
+  assert.equal(controller.mask.sample(.5, .5).present, true);
+  advance(1);
+  assert.ok(controller.effects.fire.getStats().alive > 0);
 });

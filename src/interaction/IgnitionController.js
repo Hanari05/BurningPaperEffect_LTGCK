@@ -4,7 +4,7 @@ import { DEFAULT_IGNITION } from '../config/combustionParameters.js';
 const clickTolerance = 5;
 
 export class IgnitionController {
-  constructor({ canvas, camera, paper, mask, enqueue, onSelection, signal }) {
+  constructor({ canvas, camera, paper, mask, enqueue, onSelection, isResetPending = () => false, signal }) {
     const raycaster = new Raycaster();
     const ndc = new Vector2();
     let pointer;
@@ -32,13 +32,14 @@ export class IgnitionController {
       camera.updateMatrixWorld();
       raycaster.setFromCamera(ndc, camera);
       const hits = raycaster.intersectObject(paper);
-      const visible = hits.find(({ uv }) => mask.sample(
+      const visible = isResetPending() ? hits[0] : hits.find(({ uv }) => mask.sample(
         Math.max(0, Math.min(1, uv.x)), Math.max(0, Math.min(1, uv.y))
       ).present);
       this.selectUV((visible ?? hits[0])?.uv);
     }, { signal });
 
     this.mask = mask;
+    this.isResetPending = isResetPending;
     this.enqueue = enqueue;
     this.onSelection = onSelection;
   }
@@ -48,6 +49,11 @@ export class IgnitionController {
     // Lấy UV nội suy từ đúng tam giác mà GPU vẽ, kể cả tại mép và mặt dưới.
     const u = Math.max(0, Math.min(1, uv.x));
     const v = Math.max(0, Math.min(1, uv.y));
+    // Trước khung hình kế tiếp, mask vẫn thuộc lượt cũ. Model sẽ xét UV sau reset.
+    if (this.isResetPending()) {
+      this.enqueue({ type: 'ignite', payload: { u, v, ...DEFAULT_IGNITION } });
+      return;
+    }
     const cell = this.mask.sample(u, v);
     const reason = !cell.present ? 'hole' : cell.ignitable ? 'queued' : 'no-fuel';
     this.onSelection({ reason, cell, u, v });

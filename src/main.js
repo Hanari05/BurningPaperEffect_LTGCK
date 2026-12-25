@@ -55,14 +55,19 @@ try {
     onFinish: () => controls.showResult({ reason: 'finished' }),
     // Sàn chỉ cách giấy 3,6 cm. Giới hạn quầng sáng để vẫn thấy lỗ thủng.
     fireLight: new FireLight({ scene, parameters: { intensityScale: 32, distance: 0.32 } }),
-    onIgnition: result => {
+    onIgnition: (result, payload) => {
       if (result.reason === 'reset') debug.selectCell(null);
+      if (result.accepted) {
+        const { u, v } = payload;
+        debug.selectCell({ u, v, cell: controller.mask.sample(u, v) });
+      }
       controls.showResult(result);
     },
     createEffects: (preset, seed) => createParticleEffects(scene, preset, seed),
   });
   bindPresentation(root, controller, view, signal);
   const picking = new IgnitionController({ canvas, camera, paper, mask: controller.mask, enqueue, signal,
+    isResetPending: () => controller.isResetPending(),
     onSelection: selection => {
       debug.selectCell(selection);
       controls.showResult(selection);
