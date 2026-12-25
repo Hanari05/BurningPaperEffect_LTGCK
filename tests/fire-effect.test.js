@@ -284,12 +284,12 @@ test('fire: vi tri sinh nam trong o nguon', () => {
     effect.dispose();
 });
 
+
 // CASE 7
 test('fire: hat bay len, mo dan va het tuoi', () => {
     const { effect, step } = setup({
         parameters: {
             riseSpeed: 0.1,
-
             lifetimeMin: 1,
             lifetimeMax: 1,
         },
@@ -299,16 +299,67 @@ test('fire: hat bay len, mo dan va het tuoi', () => {
 
     const a = effect.pool.arrays;
 
+    // Simulation particle position and alpha.
     const oldY = a.y[0];
     const oldAlpha = a.alpha[0];
 
-    assert.ok(oldY > 0.036);
+    assert.ok(
+        oldY > 0.036,
+        'Particle phải bay lên khỏi mặt giấy'
+    );
 
+    // The anchor is stored by pool slot, separately from the packed GPU buffer.
+    const anchorY = effect.anchorPositions[1];
+
+    assert.ok(
+        Math.abs(anchorY - 0.036) < 1e-6,
+        'Chân lửa phải giữ vị trí sinh ban đầu'
+    );
+
+    assert.ok(
+        anchorY < oldY,
+        'Chân lửa phải nằm dưới particle đang bay lên'
+    );
+
+    // Simulation particle must continue rising.
+    assert.ok(
+        a.y[0] > anchorY,
+        'Particle vẫn phải bay lên trong mô phỏng'
+    );
+
+    // Sync packs the fixed anchor and converts movement into GPU bending.
+    effect.sync(0);
+
+    assert.equal(
+        effect.positions[1],
+        anchorY,
+        'GPU center phải nằm tại chân lửa gốc'
+    );
+
+    assert.ok(
+        effect.drifts[1] > 0,
+        'Phần ngọn phải nhận độ uốn theo chiều cao'
+    );
+
+    assert.equal(
+        effect.geometry.attributes.aDrift.isInstancedBufferAttribute,
+        true
+    );
+
+    // Particle continues rising and fading.
     step(0.25, []);
 
-    assert.ok(a.y[0] > oldY);
-    assert.ok(a.alpha[0] < oldAlpha);
+    assert.ok(
+        a.y[0] > oldY,
+        'Particle phải tiếp tục bay lên'
+    );
 
+    assert.ok(
+        a.alpha[0] < oldAlpha,
+        'Particle phải mờ dần theo tuổi'
+    );
+
+    // Particle is released when its lifetime expires.
     step(1, []);
 
     assert.equal(
@@ -318,6 +369,59 @@ test('fire: hat bay len, mo dan va het tuoi', () => {
 
     effect.dispose();
 });
+
+
+// CASE 7B
+test('fire: sync pack anchor dung slot sau khi release va tai su dung', () => {
+    const { effect, step } = setup({
+        capacity: 3,
+        parameters: {
+            maxRatePerM2: 768,
+            riseSpeed: 0.1,
+            lifetimeMin: 10,
+            lifetimeMax: 10,
+        },
+    });
+
+    step(0.25);
+    assert.equal(effect.getStats().alive, 3);
+
+    const slotOneAnchor = effect.anchorPositions.slice(3, 6);
+    const slotTwoAnchor = effect.anchorPositions.slice(6, 9);
+
+    // Remove slot 0 so the live pool slots are sparse: 1 and 2.
+    assert.equal(effect.pool.release(0), true);
+    step(0.01, []);
+    effect.sync(0);
+
+    assert.deepEqual(
+        Array.from(effect.positions.slice(0, 3)),
+        Array.from(slotOneAnchor)
+    );
+    assert.deepEqual(
+        Array.from(effect.positions.slice(3, 6)),
+        Array.from(slotTwoAnchor)
+    );
+
+    // The next emission reuses slot 0. Packed GPU instances must still match pool slots.
+    step(0.25);
+    effect.sync(0);
+
+    assert.equal(effect.getStats().alive, 3);
+
+    for (let slot = 0; slot < 3; slot++) {
+        const poolOffset = slot * 3;
+        const gpuOffset = slot * 3;
+
+        assert.deepEqual(
+            Array.from(effect.positions.slice(gpuOffset, gpuOffset + 3)),
+            Array.from(effect.anchorPositions.slice(poolOffset, poolOffset + 3))
+        );
+    }
+
+    effect.dispose();
+});
+
 
 // CASE 8
 test('fire: tat nguon van cap nhat hat cu', () => {
@@ -450,9 +554,39 @@ test('fire: sync khong thay doi thoi gian hoac buffer', () => {
     );
 
     assert.equal(
-        effect.geometry.drawRange.count,
+        effect.geometry.instanceCount,
         before.alive
     );
+
+    assert.equal(
+    effect.geometry.isInstancedBufferGeometry,
+    true
+);
+
+assert.equal(
+    effect.geometry.attributes.position.count,
+    24
+);
+
+assert.equal(
+    effect.geometry.attributes.aCenter.isInstancedBufferAttribute,
+    true
+);
+
+assert.equal(
+    effect.material.uniforms.uTime.value,
+    effect.simTime
+);
+
+assert.match(
+    effect.material.fragmentShader,
+    /\bvoid\s+main\s*\(\s*\)/
+);
+
+assert.equal(
+    effect.material.side,
+    THREE.DoubleSide
+);
 
     for (const key of Object.keys(attributes)) {
         assert.equal(
@@ -467,9 +601,9 @@ test('fire: sync khong thay doi thoi gian hoac buffer', () => {
     );
 
     assert.equal(
-        effect.material.blending,
-        THREE.AdditiveBlending
-    );
+    effect.material.blending,
+    THREE.NormalBlending
+);
 
     effect.dispose();
 });
@@ -528,9 +662,14 @@ test('fire: reset xoa hat, thong ke va ngan sach le', () => {
     );
 
     assert.equal(
-        effect.geometry.drawRange.count,
+        effect.geometry.instanceCount,
         0
     );
+
+    assert.equal(effect.simTime, 0);
+    assert.ok(effect.anchorPositions.every(value => value === 0));
+    assert.ok(effect.positions.every(value => value === 0));
+    assert.ok(effect.drifts.every(value => value === 0));
 
     step(0.04);
 
@@ -655,4 +794,93 @@ test('fire: tu choi tham so khong hop le', () => {
     }
 
     effect.dispose();
+});
+
+test('fire: thu hoi hat khi diem neo tren fine mask bien mat', async () => {
+    const { CurvedPaper } = await import('../src/scene/CurvedPaper.js');
+    const { effect, snapshot } = setup({ capacity: 2 });
+
+    try {
+        const sheet = new CurvedPaper(snapshot.surface);
+        const wind = new WindField({ speed: 0, seed: 42 });
+        const subdivision = 8;
+        const cols = snapshot.surface.cols * subdivision;
+        const rows = snapshot.surface.rows * subdivision;
+        const data = new Uint8Array(cols * rows).fill(255);
+
+        snapshot.fineMask = { subdivision, cols, rows, data };
+        snapshot.revision = 0;
+
+        for (const cell of snapshot.cells) {
+            cell.fuel = 1;
+            cell.char = 0;
+            cell.heat = 0;
+        }
+
+        function advance(dt) {
+            snapshot.simTime += dt;
+
+            effect.step(dt, {
+                snapshot,
+                simTime: snapshot.simTime,
+                sources: sheet.createSources(snapshot),
+                surface: sheet,
+                wind,
+            });
+
+            effect.sync(0);
+        }
+
+        advance(1 / 6);
+
+        assert.equal(effect.getStats().alive, 2);
+        assert.equal(effect.geometry.instanceCount, 2);
+
+        const slots = [];
+        effect.pool.forEachAlive(id => slots.push(id));
+
+        const pixel = id =>
+            Math.min(rows - 1, Math.floor(
+                effect.anchorsUV[id * 2 + 1] * rows
+            )) * cols +
+            Math.min(cols - 1, Math.floor(
+                effect.anchorsUV[id * 2] * cols
+            ));
+
+        const first = pixel(slots[0]);
+        const second = pixel(slots[1]);
+
+        assert.notEqual(first, second);
+
+        // Tat nguon lua nhung o nhiet van con vat lieu.
+        const cell = snapshot.cells[0];
+        cell.phase = 'smoldering';
+        cell.fireIntensity = 0;
+        cell.frontIntensity = 0;
+
+        // Xoa vat lieu tai diem neo cua hat thu nhat.
+        data[first] = 0;
+        cell.coverage = 63 / 64;
+        snapshot.revision++;
+
+        advance(1 / 60);
+
+        const survivors = [];
+        effect.pool.forEachAlive(id => survivors.push(id));
+
+        assert.deepEqual(survivors, [slots[1]]);
+        assert.equal(effect.geometry.instanceCount, 1);
+
+        // Xoa vat lieu tai diem neo cua hat con lai.
+        data[second] = 0;
+        cell.coverage = 62 / 64;
+        snapshot.revision++;
+
+        advance(1 / 60);
+
+        assert.equal(effect.getStats().alive, 0);
+        assert.equal(effect.geometry.instanceCount, 0);
+    } finally {
+        effect.dispose();
+    }
 });

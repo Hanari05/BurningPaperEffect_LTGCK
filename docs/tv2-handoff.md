@@ -1,166 +1,211 @@
 # Bàn giao TV2 — Lửa, vật liệu giấy và ánh sáng
 
-**Người thực hiện:** Uy (TV2)  
-**Nhánh:** `feat/paper-fire`  
-**Ngày:** 13/12/2026  
-**Hợp đồng:** [data-contract.md](data-contract.md), v2.0.0
+- Người thực hiện: Uy (TV2)
+- Cập nhật: 23/12/2026
+- Nhánh: feat/fire-final
+- Nhánh nền: feat/paper-controller
+- Commit nền: 3d5d6d1
+- Nhánh nhận PR: feat/paper-controller
+- Hợp đồng dữ liệu: v2.0.0
+- Phương án: C 3D, Level 3
 
-Tài liệu dành cho Hân (TV4) và các thành viên khi review, merge và tích hợp. Đây là hướng dẫn kỹ thuật, không thay thế báo cáo cuối kỳ.
+## 1. Mục tiêu cải thiện
 
-## 1. Phạm vi và danh sách file
+- Giảm vùng trắng do các lớp lửa chồng sáng.
+- Tăng sự phân biệt giữa chân, lõi, thân, viền và chóp lửa.
+- Tạo biến thiên hình dạng và chiều cao ngọn lửa.
+- Hạn chế hình chữ X khi quan sát từ trên.
+- Đồng bộ dải chân lửa với WindField chung.
+- Bảo đảm hạt lửa không tồn tại tại điểm neo đã mất vật liệu.
+
+## 2. Các file thay đổi trong đợt cải thiện cuối
 
 | File | Nội dung |
 |---|---|
-| `src/effects/FireEffect.js` | Phát hạt lửa từ nguồn cháy, cập nhật vòng đời, gió, buffer hiển thị |
-| `src/effects/FireLight.js` | Một PointLight đại diện cho vùng cháy và than nóng |
-| `src/shaders/fire.vert.glsl` | Vị trí và kích thước điểm lửa |
-| `src/shaders/fire.frag.glsl` | Hình dạng, màu, độ sáng và độ trong suốt của lửa |
-| `src/shaders/paper.frag.glsl` | Vân giấy, sém, than, tro, viền nóng, mask lỗ |
-| `tests/fire-effect.test.js` | 15 test hệ hạt lửa |
-| `tests/fire-light.test.js` | 12 test ánh sáng |
-| `tests/helpers/glsl-loader.mjs` | Hỗ trợ import GLSL trong Node test |
+| src/effects/FireEffect.js | Cải thiện hình học hạt và blending |
+| src/effects/FireFront.js | Đồng bộ độ uốn của dải lửa theo gió |
+| src/shaders/fire.vert.glsl | Biến thiên hình dạng, xử lý góc nhìn từ trên |
+| src/shaders/fire.frag.glsl | Cải thiện màu, silhouette, noise và alpha |
+| src/shaders/fire-front.vert.glsl | Uốn ngọn lửa theo gió, giữ nguyên chân |
+| tests/fire-effect.test.js | Cập nhật kiểm thử hình học và bổ sung test mất điểm neo |
+| tests/fire-front.test.js | Bổ sung kiểm thử gió và vị trí chân lửa |
 
-Giữ nguyên `PaperMaterial.js` và `paper.vert.glsl` của bộ khung. Không đổi API chung, cấu hình build hay mã nguồn TV1/TV3/TV4. TV2 không tính nhiệt hoặc cháy lan.
+FireLight, PaperMaterial và các thành phần tích hợp đã có
+trên nhánh nền được giữ nguyên.
 
-## 2. Thành phần tiếp nhận và phụ thuộc
+Không thay đổi mô hình cháy, khói, tàn, ParticlePool,
+WindField, cấu hình preset hoặc hợp đồng dữ liệu chung.
 
-| Thành viên | Thành phần | Cách sử dụng |
-|---|---|---|
-| TV1 — Lan | CombustionModel, BurnGrid, tham số mô hình | Kiểm thử dữ liệu cháy thật; TV2 đọc snapshot, không gọi trực tiếp BurnGrid |
-| TV1 — Lan (chủ trì theo contract) | SimulationClock | Điều phối bước thời gian cố định trong preview tích hợp; SceneController sử dụng clock chung |
-| TV1 / cả nhóm | contracts, paperRules, fixture, validator | Quy tắc dữ liệu, presence, phase và kiểm thử chung |
-| TV3 — Diệp | `src/particles/ParticlePool.js` | Import trực tiếp trong FireEffect; quản lý slot hạt |
-| TV3 — Diệp | `src/environment/WindField.js` | Dịch vụ gió truyền qua StepContext; không tạo gió riêng |
-| TV3 — Diệp | SmokeEffect, EmberEffect | Kiểm thử phối hợp; không phải import trực tiếp của FireEffect |
-| TV4 — Hân | PaperSurface, createPaperMesh, PaperMask, bộ khung cảnh | Tọa độ, UV, nguồn phát, mask CPU và hình học giấy |
-
-Three.js và Vite sử dụng phiên bản sẵn có trong repo. Không bổ sung dependency hoặc texture bên ngoài.
-
-Đã ghép thử TV1 (`e4313f6`) và TV3 (`65aeb69`) vào nhánh local `test/fire-particle-integration`. Nhánh chính thức chỉ chứa thay đổi TV2. ParticlePool của TV3 là phụ thuộc trực tiếp cần có khi chạy test FireEffect. Không sao chép hoặc tạo pool thay thế. TV4 cần review và ghép các phụ thuộc trước khi nghiệm thu toàn bộ.
-
-## 3. API tích hợp
-
-### Khởi tạo
-
-```js
-import { FireEffect } from './effects/FireEffect.js';
-import { FireLight } from './effects/FireLight.js';
-import { PaperMaterial } from './effects/PaperMaterial.js';
-
-// scene, seed, snapshot, surface, wind do SceneController quản lý.
-const paperMaterial = new PaperMaterial(snapshot);
-const fire = new FireEffect({ scene, seed, capacity: 512 });
-const fireLight = new FireLight({ scene });
-// Tạo mesh bằng createPaperMesh(snapshot.surface, paperMaterial.material).
-```
-
-FireEffect và FireLight tự gắn đối tượng hiển thị của mình vào scene. Không add lại. Đường dẫn import ví dụ tương đối từ thư mục src; điều chỉnh theo vị trí SceneController.
-
-### Bước mô phỏng và render
-
-Ví dụ phần điều phối cần ghép vào vòng lặp chung, không phải một SceneController hoàn chỉnh:
-
-```js
-const frame = clock.advance(wallDt, runtimeSettings, (dt, nextTime) => {
-  model.step(dt);
-  snapshot = model.getSnapshot();
-  const sources = surface.createSources(snapshot);
-  const context = { simTime: nextTime, snapshot, sources, wind };
-  fire.step(dt, context);
-  smoke.step(dt, context);
-  embers.step(dt, context);
-});
-
-paperMaterial.sync(snapshot);
-// Đồng bộ PaperMask và debug view từ cùng snapshot tại đây.
-fire.sync(frame.alpha);
-smoke.sync(frame.alpha);
-embers.sync(frame.alpha);
-fireLight.sync(snapshot, surface.createSources(snapshot));
-// Render scene bằng renderer và camera của TV4.
-```
-
-Giữ một RAF, một clock, bước cố định 1/60 s. simTime của context phải khớp snapshot. Không nhân timeScale lần nữa. sync không sinh hạt hoặc tăng tuổi. Nguồn rỗng vẫn step để hạt cũ hết đời. Gió lấy từ cùng WindField; không tác động ngược tới mô hình cháy. Khi pause không tiến thời gian mô phỏng; ánh sáng nhấp nháy theo simTime, không theo wall time.
-
-### Reset và giải phóng
-
-Khi reset lượt chạy, reset model, clock và wind theo API của từng module; lấy snapshot mới và đồng bộ lại material/mask. Phần TV2:
-
-```js
-fire.reset({ seed });
-fireLight.reset();
-paperMaterial.sync(snapshot); // snapshot mới sau reset model
-```
-
-Reset cả smoke và embers theo bàn giao TV3. Giữ cấu hình runtime theo contract. Khi đóng cảnh:
-
-```js
-fire.dispose();
-fireLight.dispose();
-paperMaterial.dispose();
-```
-
-TV4 chịu trách nhiệm dừng RAF và giải phóng mesh, renderer, các module khác. Đổi độ phân giải lưới cần tạo lại PaperMaterial. Không truy cập buffer hoặc pool nội bộ để điều phối.
-
-## 4. Tham số và quy tắc hiệu ứng
+## 3. Giải pháp kỹ thuật
 
 ### FireEffect
 
-| Tham số | Mặc định |
-|---|---:|
-| capacity | 512 |
-| maxRatePerM2 | 100000 |
-| lifetimeMin / lifetimeMax (s) | 0.25 / 0.65 |
-| initialSize (m) | 0.018 |
-| riseSpeed (m/s) | 0.1 |
-| lateralSpeed (m/s) | 0.015 |
-| windResponse | 2.5 |
-| normalOffset (m) | 0.001 |
+- Sử dụng ba mặt phẳng giao nhau và một mặt ngang mềm
+  hỗ trợ góc nhìn từ trên.
+- Chuyển particle lửa sang NormalBlending để hạn chế
+  cộng dồn độ sáng quá mức.
+- Kết hợp noise theo vị trí, seed, tuổi hạt và simTime
+  để tạo các cụm lửa khác nhau.
+- Chân lửa giữ tại điểm neo; phần trên biến thiên và
+  uốn theo chuyển động của hạt.
+- Giữ nguyên cơ chế lấy mẫu điểm phát và kiểm tra
+  vật liệu theo FinePaperMask.
+- Thu hồi hạt nếu UV tại điểm neo không còn giấy.
+- Nguồn hết fireIntensity không phát thêm hạt.
 
-Truyền tham số qua `parameters` khi khởi tạo nếu cần cân chỉnh có thống nhất. Mật độ phát = maxRatePerM2 × areaM2 × coverage × fireIntensity. Không nhân frontIntensity thêm lần nữa. Nguồn gone hoặc không có fireIntensity không sinh lửa. Phát theo ngân sách phần lẻ, không tích backlog khi đầy pool. Hạt cũ tiếp tục cập nhật khi nguồn tắt. Dùng seed để tái hiện kết quả. Shader lửa dùng additive blending, depthTest=true, depthWrite=false.
+### FireFront
+
+- Giữ cấu trúc ribbon theo cạnh ngoài của cụm ô cháy.
+- Loại bỏ cạnh chung giữa các ô đang cháy liền kề.
+- Đọc context.wind.sample(position, simTime).
+- Độ lệch ngang được giới hạn và tăng theo chiều cao.
+- Giữ nguyên vị trí chân ribbon khi thay đổi hướng gió.
+- Gió bằng 0 không tạo hướng nghiêng cố định.
+- Reset xóa dữ liệu độ lệch và thời gian mô phỏng.
 
 ### FireLight
 
-| Tham số | Mặc định |
-|---|---:|
-| maxIntensity | 3 |
-| intensityScale | 120 |
-| distance (m) | 0.45 |
-| decay | 2 |
-| heightOffset (m) | 0.045 |
-| flickerStrength | 0.08 |
+- Giữ nguyên một PointLight đại diện vùng cháy.
+- Cường độ phụ thuộc diện tích, coverage,
+  fireIntensity và glowIntensity.
+- Ánh sáng nhấp nháy theo simTime.
+- Than nóng vẫn có thể phát sáng khi không còn lửa.
 
-Một PointLight, không bật shadow. Trọng số theo diện tích × coverage × (fireIntensity + 0.35 × glowIntensity). Vị trí theo trung tâm có trọng số; độ sáng giới hạn bởi maxIntensity, nhấp nháy theo simTime, tắt khi không còn nguồn phù hợp. PaperMaterial là ShaderMaterial tự tô màu, không tự nhận ánh sáng Three.js như MeshStandardMaterial; PointLight chủ yếu chiếu sáng môi trường có material nhận sáng.
+## 4. Tuân thủ hợp đồng tích hợp
 
-## 5. Vật liệu giấy và mask
+- Lưới nhiệt: 64 x 48.
+- FinePaperMask: 512 x 384.
+- Bước mô phỏng cố định: 1/60 giây.
+- Sử dụng ParticlePool và WindField chung của TV3.
+- Sử dụng dữ liệu snapshot và surface từ hệ thống chung.
+- Không tạo thêm RAF, SimulationClock hoặc trường gió.
+- Emission = rate x areaM2 x coverage x fireIntensity.
+- Không nhân thêm frontIntensity hoặc coverage.
+- step cập nhật mô phỏng; sync chỉ đồng bộ hiển thị.
+- FireFront thuộc quyền quản lý nội bộ của FireEffect.
+- Không khởi tạo hoặc cập nhật FireFront lần thứ hai.
+- Giữ nguyên API step, sync, reset, dispose và getStats.
 
-| Texture | R | G | B | A |
-|---|---|---|---|---|
-| stateMap | heat | char | ash | fuel |
-| maskMap | coverage | frontIntensity | glowIntensity | phaseIndex |
+## 5. Kiểm thử chức năng
 
-Hai texture byte RGBA theo lưới, nearest, không flipY/mipmap. Phase lưu byte 0–6; trường chuẩn hóa dùng round(value × 255). Shader nội suy màu vật liệu giữa ô còn hiện diện để giảm ranh giới ô; không nội suy coverage để thay đổi silhouette. Lỗ discard theo quy tắc presence chung: round(coverage × 255) > 2 mới còn vật liệu. Debug mode off/heat/fuel/char/coverage/front/phase giữ dữ liệu gốc và không tô lỗ. Dùng `paperMaterial.setDebugMode(mode)` nếu UI cần.
+Điều kiện thử:
+- Seed 2026.
+- Chất lượng Cân bằng.
+- Tốc độ mô phỏng 1x.
+- Fire capacity 384.
+- Fire rate 100000.
 
-Vân giấy, màu sém, than, tro và viền nóng được tạo bằng shader procedural; không cần asset bổ sung. UV, mask CPU và picking giữ nguyên contract. Không thay silhouette nếu chưa phối hợp TV4.
+| Case | Thời điểm | Alive | Dropped births | Quan sát |
+|---|---:|---:|---:|---|
+| A - Châm yếu | 4s | 0 | 0 | Không phát lửa |
+| A - Châm yếu | 8s | 0 | 0 | Giấy không cháy lan |
+| B - Châm giữa | 4s | 169 | 0 | Lửa xuất hiện thành cụm |
+| B - Châm giữa | 8s | 371 | 510 | Cháy lan, tạo lỗ |
+| C - Gần mép, có gió | 2s | 5 | 0 | Có lửa nhỏ |
+| C - Gần mép, có gió | 4s | 0 | 0 | Lửa tự tắt |
+| C - Gần mép, có gió | 8s | 0 | 0 | Còn vết sém |
+| D - Hai điểm | 4s | 279 | 0 | Hai vùng cháy riêng biệt |
+| D - Hai điểm | 8s | 375 | 2227 | Hai vùng cháy gặp nhau |
 
-## 6. Kết quả kiểm thử và tái hiện
+Case C sử dụng UV (0.259, 0.832), gió 0.24 m/s,
+hướng 99°, gust 0.25.
+Nguồn lửa nhỏ tự tắt nên chưa đủ để đánh giá trực quan
+độ nghiêng của lửa tại case này.
+Kiểm tra hướng gió bổ sung bằng video và unit test.
 
-Trên nhánh tích hợp local có TV1 + TV2 + TV3:
+Case D sử dụng hai điểm (0.3, 0.5) và (0.7, 0.5)
+trong cùng bước mô phỏng.
 
-- `npm test`: 103/103 pass, gồm 15 FireEffect và 12 FireLight; 0 fail.
-- `npm run build`: Single-file OK, 565447 bytes, 17 modules. Build này kiểm tra đường chạy hiện có của bộ khung, chưa chứng minh cảnh chính đã ghép toàn bộ effect.
-- Preview tích hợp tạm: châm giấy, quan sát cháy lan, sém/than/tro, lỗ, lửa/khói/tàn/ánh sáng; kiểm tra gió, pause, reset, vòng đời và console. Người thực hiện xác nhận checklist phối hợp đạt.
-- FPS ghi nhận 90 tại các thời điểm đo trên máy cá nhân. Tại simTime 9.78 s: lửa 186/512, khói 910/1024, tàn 4/64, tổng 1100/1600; dropped births ghi nhận 0. Đây là ảnh chụp thời điểm, không phải FPS trung bình hoặc tải cực đại.
-- Preset khói/tàn giữ theo `tv3-handoff.md` và `particle-budgets.md` của Diệp, không sửa module TV3.
+## 6. Benchmark giới hạn hạt
 
-Preview tạm đã xóa trước khi cherry-pick. Để tái hiện hình ảnh trên cảnh chính, TV4 ghép module theo mục 3, chạy `npm ci` (nếu chưa cài), `npm test`, `npm run dev`, châm lửa và kiểm tra các trường hợp trên; sau đó `npm run build`. Không kỳ vọng trang main hiện tại tự hiển thị đủ hiệu ứng trước khi ghép SceneController. Ảnh/video kiểm thử cần đính kèm PR hoặc bổ sung theo quy trình nhóm.
+- Thời gian đo: 18 giây mô phỏng mỗi lượt.
+- Giữ cùng fire rate 100000.
+- Chỉ thay capacity trong cấu hình thử tạm thời.
+- Gió trong benchmark được đặt bằng 0.
+- PeakAlive là giá trị lớn nhất ghi nhận sau mỗi bước.
+- FPS được đo trên cùng máy kiểm thử.
 
-## 7. Trạng thái và lưu ý khi review
+| Case | Capacity | PeakAlive | DroppedBirths | FPS trung bình |
+|---|---:|---:|---:|---:|
+| B | 384 | 380 | 1685 | 89.3 |
+| D | 384 | 378 | 3036 | 89.4 |
+| B | 512 | 504 | 382 | 88.8 |
+| D | 512 | 504 | 1746 | 89.2 |
+| B | 768 | 599 | 0 | 88.2 |
+| D | 768 | 750 | 81 | 88.8 |
 
-- Commit TV2: `749b166`, `39eaf95`, `c107470`, `9399705`.
-- Nhánh feat/paper-fire đã cherry-pick riêng các commit TV2; chưa chứa commit của TV1/TV3. Test đầy đủ trên nhánh độc lập chưa được xác nhận; cần ParticlePool của TV3.
-- TV4 review và merge theo thứ tự phụ thuộc, không merge nhánh thử local vào main.
-- Cần kiểm thử lại cảnh chính sau khi ghép và trên máy trình diễn chính thức. Khói có thể che một phần lửa, tàn có lúc ít; giữ preset hiện tại theo quyết định kiểm thử, không tự sửa phần TV3.
-- Báo cáo `docs/report/03-fire-and-materials.md` và thư mục ảnh `docs/images/fire/` sẽ bổ sung riêng; chưa tính là đã bàn giao báo cáo cuối kỳ.
+### Đề xuất cho TV4 - Hân
 
-Tham chiếu: `docs/data-contract.md`, `docs/team-workflow.md`, `docs/tv3-handoff.md`, `docs/particle-budgets.md` (hai tài liệu TV3 có trên nhánh TV3 trước khi merge).
+Đề xuất xem xét tăng Fire capacity của preset Cân bằng
+lên 768 và giữ fire rate 100000.
+
+So với capacity 384:
+- Case B giảm droppedBirths từ 1685 xuống 0.
+- Case D giảm droppedBirths từ 3036 xuống 81,
+  tương đương khoảng 97.3%.
+- FPS trung bình giảm không đáng kể trên máy thử.
+
+Capacity 768 vẫn có thể bỏ hạt khi tải cao.
+Kết quả FPS không đại diện cho tất cả thiết bị.
+
+TV2 chỉ đưa ra đề xuất, không thay đổi preset chung.
+TV4 quyết định sau khi kiểm tra hiệu năng tích hợp.
+
+## 7. Kiểm thử trực quan
+
+- Đã kiểm tra góc chéo, từ trên, ngang và mặt dưới.
+- Hạn chế rõ các vệt chữ X do mặt phẳng giao nhau.
+- Lửa bám theo bề mặt giấy cong.
+- Không thấy lỗi xuyên giấy rõ rệt khi xoay camera.
+- Video kiểm tra Pause giữ thời gian tại 8.00s.
+- Thay đổi hướng gió làm thay đổi hướng lửa và khói.
+- Đã kiểm tra bố cục tại viewport 390 x 780.
+
+Hạn chế còn lại:
+- Lửa nhìn từ trên có độ nổi thấp hơn góc chéo.
+- Một số đoạn viền vẫn tương đối đồng đều.
+- Capacity 384 bỏ nhiều hạt khi vùng cháy mở rộng.
+
+## 8. Kết quả test và build ngày 23/12/2026
+
+Môi trường: Windows, Node.js v24.21.0.
+
+- FireEffect: 17/17 Pass.
+- FireFront: 9/9 Pass.
+- FireLight: 12/12 Pass.
+- Tổng test TV2: 38/38 Pass.
+- Toàn bộ dự án: 132/132 Pass.
+- Fail: 0.
+- Skipped: 0.
+- npm run build: thành công.
+- Single-file OK: 667139 bytes.
+- git diff --check: không có lỗi whitespace.
+- Debug URL dùng để tách lớp lửa đã được loại bỏ.
+
+Artifact build: dist/index.html.
+
+## 9. Bằng chứng và bàn giao
+
+- Ảnh kết quả các case A, B, C, D.
+- Bảng benchmark capacity 384, 512 và 768.
+- Video 23.12_14h50.mp4: Pause, xoay camera và đổi gió.
+- Log unit test, regression test và production build.
+- Đã hoàn thành 8 ảnh đối chiếu Before/After cho Case B và D
+  tại cùng thời điểm 4s và 8s, ở góc nhìn chéo.
+- Bản After giảm rõ vùng trắng sáng, giữ màu vàng cam,
+  thể hiện tốt hơn vùng than và mép cháy.
+- Hình dạng vùng cháy và lỗ thủng tương ứng với bản nền.
+- Cần đính kèm bằng chứng vào PR để thành viên review.
+
+Hân kiểm tra hiển thị, hiệu năng và tích hợp.
+Diệp kiểm tra tương thích WindField.
+Không push trực tiếp lên main hoặc feat/paper-controller.
+Không merge trước khi hoàn tất review và CI.
+
+## 10. Tài liệu tham chiếu
+
+- docs/data-contract.md
+- docs/team-assignments.md
+- docs/team-workflow.md
+- docs/particle-budgets.md
+- docs/tv3-handoff.md

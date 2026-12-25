@@ -1,5 +1,7 @@
 varying vec2 vUv;
+varying vec3 sheetNormal;
 void main() {
+  sheetNormal=normal;
   vUv = uv;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }

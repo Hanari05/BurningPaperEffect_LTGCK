@@ -4,6 +4,9 @@ import {
   MATERIAL_EPSILON,
   coverageByte,
 } from '../shared/paperRules.js';
+import { sampleFbm2D } from '../shared/fineMask.js';
+
+export { sampleFbm2D };
 
 export const PHASE_INDEX = Object.freeze(
   Object.fromEntries(BURN_PHASES.map((phase, index) => [phase, index])),
@@ -19,60 +22,6 @@ function clampUnit(value) {
   if (value <= 0) return 0;
   if (value >= 1) return 1;
   return value;
-}
-
-function smoothstep(t) {
-  return t * t * (3 - 2 * t);
-}
-
-/**
- * Băm tọa độ lưới nguyên (ix, iy) và seed uint32 ra số giả ngẫu nhiên thuộc [0, 1].
- * Thuần toán học nguyên 32-bit, lặp lại chính xác trên mọi môi trường JS.
- */
-function hash2D(ix, iy, seed) {
-  let h = (Math.imul(ix | 0, 374761393) + Math.imul(iy | 0, 668265263) + Math.imul(seed >>> 0, 1442695041)) >>> 0;
-  h ^= h >>> 13;
-  h = Math.imul(h, 1274126177) >>> 0;
-  h ^= h >>> 16;
-  return h / 0xffffffff;
-}
-
-function valueNoise2D(x, y, seed) {
-  const x0 = Math.floor(x);
-  const y0 = Math.floor(y);
-  const fx = smoothstep(x - x0);
-  const fy = smoothstep(y - y0);
-
-  const v00 = hash2D(x0, y0, seed);
-  const v10 = hash2D(x0 + 1, y0, seed);
-  const v01 = hash2D(x0, y0 + 1, seed);
-  const v11 = hash2D(x0 + 1, y0 + 1, seed);
-
-  const nx0 = v00 + (v10 - v00) * fx;
-  const nx1 = v01 + (v11 - v01) * fx;
-  return nx0 + (nx1 - nx0) * fy;
-}
-
-/**
- * Nhiễu mượt 2D đa tầng (fBM) theo tọa độ vật lý (u, v) và seed uint32.
- * Giá trị trả về chuẩn hóa thuộc [0, 1].
- */
-export function sampleFbm2D(u, v, seed, baseFrequency = 6, octaves = 3) {
-  let total = 0;
-  let amplitude = 1;
-  let maxAmplitude = 0;
-  let frequency = baseFrequency;
-  const baseSeed = seed >>> 0;
-
-  for (let octave = 0; octave < octaves; octave += 1) {
-    const octaveSeed = (baseSeed + Math.imul(octave + 1, 0x27d4eb2d)) >>> 0;
-    total += valueNoise2D(u * frequency, v * frequency, octaveSeed) * amplitude;
-    maxAmplitude += amplitude;
-    amplitude *= 0.5;
-    frequency *= 2;
-  }
-
-  return maxAmplitude > 0 ? total / maxAmplitude : 0.5;
 }
 
 /**
@@ -100,11 +49,11 @@ export class BurnGrid {
     this.maxWeightSum = 2 * this.weightX + 2 * this.weightZ + 4 * this.weightDiag;
     this.disposed = false;
 
-    // Dùng Float64Array cho tọa độ tâm ô (u, v) để khớp chính xác sai số 1e-6 của assertSnapshot.
+    // Float64Array cho tâm ô (u, v) khớp sai số 1e-6 của assertSnapshot.
     this.uCoords = new Float64Array(this.cellCount);
     this.vCoords = new Float64Array(this.cellCount);
 
-    // Mảng trạng thái mô phỏng + double-buffer nextHeat cho khuếch tán 8 ô (Mốc 2).
+    // Mảng trạng thái mô phỏng + double-buffer nextHeat cho khuếch tán 8 ô.
     this.heat = new Float32Array(this.cellCount);
     this.nextHeat = new Float32Array(this.cellCount);
     this.fuel = new Float32Array(this.cellCount);
@@ -118,13 +67,18 @@ export class BurnGrid {
     this.emberIntensity = new Float32Array(this.cellCount);
     this.phaseIndex = new Uint8Array(this.cellCount);
 
-    // Trường bất đồng nhất tĩnh theo thớ giấy (fBM 2D sinh theo seed) và đệm đếm lỗ lân cận.
+    // Trường bất đồng nhất tĩnh theo thớ giấy và đệm tốc độ phản ứng nội bộ (không cấp phát mỗi bước).
     this.conductivityFactor = new Float32Array(this.cellCount);
     this.burnRateFactor = new Float32Array(this.cellCount);
     this.ashFragility = new Float32Array(this.cellCount);
     this.holeNeighbors = new Uint8Array(this.cellCount);
+    this.externallyHeated = new Uint8Array(this.cellCount);
+    this.prevPhase = new Uint8Array(this.cellCount);
+    this.pyrolysisRate = new Float32Array(this.cellCount);
+    this.burnGasRate = new Float32Array(this.cellCount);
+    this.charOxidationRate = new Float32Array(this.cellCount);
 
-    // Cấp phát sẵn mảng CellSnapshot để tái sử dụng qua các bước, tránh rác bộ nhớ mỗi frame.
+    // Cấp phát sẵn mảng CellSnapshot tái sử dụng qua từng bước.
     this.snapshotCells = new Array(this.cellCount);
     for (let id = 0; id < this.cellCount; id += 1) {
       const col = id % this.cols;
@@ -195,6 +149,12 @@ export class BurnGrid {
       this.glowIntensity[id] = 0;
       this.emberIntensity[id] = 0;
       this.phaseIndex[id] = PHASE_INDEX.unburned;
+      this.prevPhase[id] = PHASE_INDEX.unburned;
+      this.holeNeighbors[id] = 0;
+      this.externallyHeated[id] = 0;
+      this.pyrolysisRate[id] = 0;
+      this.burnGasRate[id] = 0;
+      this.charOxidationRate[id] = 0;
     }
 
     this.syncSnapshotCells();
@@ -233,6 +193,9 @@ export class BurnGrid {
       this.smokeIntensity[id] = 0;
       this.glowIntensity[id] = 0;
       this.emberIntensity[id] = 0;
+      this.pyrolysisRate[id] = 0;
+      this.burnGasRate[id] = 0;
+      this.charOxidationRate[id] = 0;
       this.phaseIndex[id] = PHASE_INDEX.gone;
       return;
     }
@@ -261,7 +224,6 @@ export class BurnGrid {
 
     const phase = BURN_PHASES[this.phaseIndex[id]];
     if (phase === 'gone') {
-      // Không được để ô còn present mang phase gone.
       this.phaseIndex[id] = PHASE_INDEX.spent;
     }
 
@@ -281,10 +243,6 @@ export class BurnGrid {
     }
   }
 
-  /**
-   * Đồng bộ 1 ô từ mảng phẳng sang đối tượng CellSnapshot.
-   * @param {number} id
-   */
   syncCellSnapshot(id) {
     const cell = this.snapshotCells[id];
     cell.heat = this.heat[id];
@@ -300,9 +258,6 @@ export class BurnGrid {
     cell.phase = BURN_PHASES[this.phaseIndex[id]];
   }
 
-  /**
-   * Đồng bộ toàn bộ lưới sang mảng snapshotCells sau khi chuẩn hóa.
-   */
   syncSnapshotCells() {
     for (let id = 0; id < this.cellCount; id += 1) {
       this.normalizeCell(id);
@@ -310,9 +265,6 @@ export class BurnGrid {
     }
   }
 
-  /**
-   * Giải phóng tài nguyên nội bộ. Gọi lặp lại không lỗi.
-   */
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
@@ -334,6 +286,11 @@ export class BurnGrid {
     this.burnRateFactor = null;
     this.ashFragility = null;
     this.holeNeighbors = null;
+    this.externallyHeated = null;
+    this.prevPhase = null;
+    this.pyrolysisRate = null;
+    this.burnGasRate = null;
+    this.charOxidationRate = null;
     this.snapshotCells = [];
   }
 }

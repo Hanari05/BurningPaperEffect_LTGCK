@@ -3,29 +3,131 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PaperFire — Kiểm tra dữ liệu giấy cháy</title>
+    <title>PaperFire — Giấy cháy</title>
   </head>
   <body>
     <main id="app">
-      <section class="panel">
-        <p class="eyebrow">PAPERFIRE · BỘ KHUNG LEVEL 3</p>
-        <h1>Giấy, mép cháy và lỗ thủng</h1>
-        <p>Cảnh tĩnh dùng dữ liệu mẫu để kiểm tra vật liệu và phép chọn. Chưa mô phỏng quá trình cháy, lửa hoặc khói.</p>
-        <label for="field">Dữ liệu quan sát</label>
-        <select id="field">
-          <option value="off">Bề mặt giấy</option>
-          <option value="heat">Mức nóng</option>
-          <option value="fuel">Nhiên liệu</option>
-          <option value="char">Than</option>
-          <option value="coverage">Giấy còn lại</option>
-          <option value="front">Biên cháy</option>
-          <option value="phase">Trạng thái</option>
-        </select>
-        <p id="selection" aria-live="polite">Nhấp vào giấy hoặc lỗ thủng để kiểm tra vùng còn vật liệu.</p>
-        <p class="legend">Khối nền nhìn qua lỗ giúp phân biệt vùng giấy đã mất.</p>
-        <p class="small">Hợp đồng v2.0.0 · docs/data-contract.md</p>
+      <aside class="panel" aria-label="Điều khiển cảnh">
+        <header class="panel-header">
+          <h1>PaperFire</h1>
+          <p>Hiệu ứng giấy cháy</p>
+          <div class="tools">
+            <button id="present" title="Trình diễn (P)">Trình diễn <kbd>P</kbd></button>
+            <button id="fullscreen" title="Toàn màn hình (F)">Toàn màn hình</button>
+          </div>
+        </header>
+        <section class="panel-section" aria-labelledby="playback-heading">
+          <h2 id="playback-heading">Lượt chạy</h2>
+          <div class="examples">
+            <select id="example" aria-label="Kịch bản mẫu">
+              <option value="B">B · Châm giữa giấy</option>
+              <option value="A">A · Nhiệt yếu</option>
+              <option value="C">C · Cháy rồi tự tắt</option>
+              <option value="D">D · Hai điểm châm</option>
+            </select>
+            <button id="run-example" title="Khôi phục giấy, tắt gió và chạy ở 1×">Chạy mẫu</button>
+          </div>
+          <div class="button-row">
+            <button id="ignite-center" type="button" class="primary">Châm giữa giấy</button>
+            <button id="pause" type="button" aria-pressed="false">Tạm dừng</button>
+            <button id="reset" type="button">Đặt lại</button>
+          </div>
+          <div class="field-row">
+            <label for="time-scale">Tốc độ</label>
+            <select id="time-scale">
+              <option value="0.25">0,25×</option>
+              <option value="0.5">0,5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+            </select>
+          </div>
+        </section>
+        <section class="panel-section" aria-labelledby="wind-heading">
+          <h2 id="wind-heading">Gió</h2>
+          <label class="slider-label" for="wind-speed">Tốc độ gió <output id="wind-speed-value" for="wind-speed">0.00 m/s</output></label>
+          <input id="wind-speed" type="range" min="0" max="0.5" value="0" step="0.01" />
+          <label class="slider-label" for="wind-angle">Hướng thổi tới <output id="wind-angle-value" for="wind-angle">0°</output></label>
+          <input id="wind-angle" type="range" min="0" max="359" value="0" step="1" />
+          <label class="slider-label" for="wind-gust">Độ giật <output id="wind-gust-value" for="wind-gust">0.00</output></label>
+          <input id="wind-gust" type="range" min="0" max="1" value="0" step="0.05" />
+          <p class="hint">Khi tốc độ bằng 0, hướng gió không tác động.<br>0° +X · 90° +Z · 180° −X · 270° −Z</p>
+        </section>
+        <section class="panel-section" aria-labelledby="display-heading">
+          <h2 id="display-heading">Hiển thị</h2>
+          <div class="field-row">
+            <label for="field">Trường dữ liệu</label>
+            <select id="field">
+              <option value="off">Bề mặt giấy</option>
+              <option value="heat">Mức nóng</option>
+              <option value="fuel">Nhiên liệu</option>
+              <option value="char">Than</option>
+              <option value="coverage">Giấy còn lại</option>
+              <option value="front">Biên cháy</option>
+              <option value="phase">Trạng thái</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label for="quality">Chất lượng</label>
+            <select id="quality">
+              <option value="low">Thấp</option>
+              <option value="balanced" selected>Cân bằng</option>
+              <option value="high">Cao</option>
+            </select>
+          </div>
+          <p id="pending" role="status" hidden></p>
+          <div class="tools">
+            <button id="grid-toggle" aria-pressed="true" title="Lưới (G)">Ẩn lưới</button>
+            <button id="home-view" title="Khôi phục góc chéo (H)">Đặt lại camera</button>
+          </div>
+          <p class="hint">P trình diễn · F toàn màn hình · G lưới · H camera<br>Phím cách để dừng hoặc tiếp tục.</p>
+        </section>
+        <details class="panel-section stats-panel">
+          <summary>Thống kê</summary>
+          <dl class="stats-grid">
+            <dt>Tốc độ dựng hình</dt><dd data-stat="fps">—</dd>
+            <dt>CPU mỗi khung</dt><dd data-stat="cpu">—</dd>
+            <dt>CPU mỗi bước</dt><dd data-stat="stepCpu">—</dd>
+            <dt>Số bước</dt><dd data-stat="revision">—</dd>
+            <dt>Nguồn hiệu ứng</dt><dd data-stat="sources">—</dd>
+            <dt>Cường độ đèn</dt><dd data-stat="light">—</dd>
+            <dt>Thời gian bị bỏ</dt><dd data-stat="dropped">—</dd>
+            <dt>Hạt sống / giới hạn</dt><dd class="stat-wide" data-stat="particles">—</dd>
+            <dt>Bỏ do đầy</dt><dd data-stat="births">—</dd>
+            <dt>Thiếu điểm sinh</dt><dd data-stat="missed">—</dd>
+            <dt>Tài nguyên WebGL</dt><dd class="stat-wide" data-stat="gpu">—</dd>
+          </dl>
+        </details>
+      </aside>
+      <section class="viewport" aria-label="Cảnh 3D">
+        <canvas id="scene" aria-label="Tờ giấy và nền lưới"></canvas>
+        <header class="viewport-header">
+          <div class="readout"><span data-stat="mode" role="status">Chưa châm</span><span data-stat="time">0.00 s</span><span class="ash-count">Tro bay/rơi <b data-stat="falling">0</b> · Đã đọng <b data-stat="settled">0</b></span></div>
+          <div class="camera-controls" aria-label="Góc nhìn">
+            <button type="button" aria-pressed="true" data-view="angled">Góc chéo</button>
+            <button type="button" data-view="top">Từ trên</button>
+            <button type="button" data-view="side">Ngang</button>
+            <button type="button" data-view="below">Mặt dưới</button>
+            <button type="button" id="ash-toggle" aria-pressed="true">Ẩn tro</button>
+          </div>
+        </header>
+        <nav class="stage-tools" aria-label="Trình diễn" hidden>
+          <button data-action="ignite-center">Châm giữa</button>
+          <button data-action="pause">Tạm dừng</button>
+          <button data-action="reset">Đặt lại</button>
+          <button data-action="home-view">Camera</button>
+          <button data-action="grid-toggle">Lưới</button>
+          <button data-action="fullscreen">Toàn màn hình</button>
+          <button data-action="present">Thoát <kbd>P</kbd></button>
+        </nav>
+        <footer class="viewport-footer">
+          <div class="selection-card">
+            <strong id="selection">Chưa chọn ô.</strong>
+            <p id="feedback" role="status">Nhấp vào giấy để châm lửa, hoặc chọn Châm giữa giấy.</p>
+          </div>
+          <p class="viewport-help">Kéo xoay 360° · Cuộn để thu phóng</p>
+        </footer>
       </section>
-      <canvas id="scene" aria-label="Tờ giấy mẫu có mép cháy và lỗ thủng"></canvas>
       <p id="error" role="alert" hidden></p>
     </main>
     <script type="module" src="/src/main.js"></script>

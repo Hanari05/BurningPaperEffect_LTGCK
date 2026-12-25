@@ -1,6 +1,15 @@
 # Hợp đồng dữ liệu
 
-**Phiên bản: 2.0.0. Đối tượng: một tờ giấy phẳng, cố định.** Hợp đồng này thay thế v1.0.0 của bộ khung vật liệu trước. Lửa, khói, than hồng, vòng đời hạt và phối hợp hiệu ứng vẫn là yêu cầu Level 3.
+## Tích hợp hiển thị trên feat/controller-final
+
+- `StepContext.surface` của cảnh giấy dùng `toWorld(u, v)` trả về vị trí {x, y, z} theo mét. AshEffect đọc các điểm chuyển 255 → 0 và lịch sử ô trong snapshot. Sau khi cháy hết, gió có thể nhấc tro nhẹ lên một lần mà không chạy lại mô hình nhiệt.
+- FireFront nội suy đường biên trên lưới tâm ô bằng Marching Squares. Hai ô chéo được tách riêng. Kiểm tra hai đầu và trung điểm đoạn với fineMask để loại đoạn trên lỗ. Phép nội suy không sửa snapshot hoặc điểm sinh hạt.
+- Lệnh `set-quality` thay đổi ngay lúc ready. Với running hoặc finished, lưu lựa chọn cuối ở `pendingQuality` đến reset, kể cả khi paused. Chọn lại mức đang dùng sẽ hủy yêu cầu. Cảnh báo được đưa ra bằng `onQuality(current, pending)`.
+- Chạy mẫu dùng hàng đợi lệnh có sẵn, reset trước các lệnh ignite. Không thêm trường bắt buộc vào dữ liệu JSON.
+
+## Hợp đồng nền
+
+**Phiên bản: 2.0.0. Đối tượng: một tờ giấy có lưới nhiệt UV cố định và mặt hiển thị cong.** Hợp đồng này thay thế v1.0.0 của bộ khung vật liệu trước. Lửa, khói, than hồng, vòng đời hạt và phối hợp hiệu ứng vẫn là yêu cầu Level 3.
 
 Đây là mô hình đồ họa game xấp xỉ, không phải mô phỏng hóa học chính xác. Heat không phải độ C. Các từ **phải/không được** là quy tắc kết nối; ngưỡng và tham số ghi gợi ý có thể hiệu chỉnh trong phạm vi đã công bố.
 
@@ -85,7 +94,7 @@ Front không phải toàn bộ đường bao hình học của giấy. Chỉ ph�
 | unburned | Giấy còn nguyên/chưa đủ nóng |
 | heating | Đang nóng lên nhưng chưa có lửa |
 | flaming | Cháy có lửa tại vùng chuyển tiếp |
-| smoldering | Than hóa/âm ỉ, có thể phát khói và glow; fireIntensity=0 |
+| smoldering | Than hóa/âm ỉ, có thể còn tín hiệu smokeIntensity và glow; fireIntensity=0. Khói tiếp tục sinh khi smokeIntensity > 0. |
 | cooling | Phản ứng không còn tự duy trì; nhiệt và hiệu ứng giảm |
 | spent | Còn vật liệu trơ/tro nhưng đã nguội; front và bốn intensity bằng 0 |
 | gone | Đã mất vật liệu; coverage, heat, fuel, char, ash, front và bốn intensity đều bằng 0 |
@@ -179,9 +188,9 @@ births = Math.floor(birthBudget);
 birthBudget -= births;
 ```
 
-Thay smokeIntensity bằng fireIntensity/emberIntensity tương ứng. Không nhân coverage hoặc front thêm lần nữa trong intensity; không dùng số hạt/frame. Quy tắc này giúp giữ tổng rate khi đổi độ mịn lưới trong trường intensity đồng đều. Ánh sáng tổng cũng dùng trọng số areaM2*coverage.
+Khói sinh theo smokeIntensity độc lập với fireIntensity. Khi nguồn khói tắt, hạt cũ bay tiếp đến hết tuổi. Thay smokeIntensity bằng fireIntensity/emberIntensity tương ứng cho hệ khác. Không nhân coverage hoặc front thêm lần nữa trong intensity; không dùng số hạt/frame. Quy tắc này giúp giữ tổng rate khi đổi độ mịn lưới trong trường intensity đồng đều. Ánh sáng tổng cũng dùng trọng số areaM2*coverage.
 
-Ngân sách phần lẻ thuộc effect. Có thể tích lũy tổng rồi chọn nguồn theo trọng số, hoặc giữ phần lẻ theo cell kể cả khi nguồn tạm tắt. Không xả backlog sinh hạt bị bỏ vì vượt capacity. Khi sources rỗng, vẫn cập nhật hạt cũ. Khói có thể sinh từ nguồn không có fire. Hạt lửa hết đời không mặc định đổi thành khói.
+Ngân sách phần lẻ thuộc effect. Có thể tích lũy tổng rồi chọn nguồn theo trọng số, hoặc giữ phần lẻ theo cell kể cả khi nguồn tạm tắt. Không xả backlog sinh hạt bị bỏ vì vượt capacity. Khi sources rỗng hoặc lửa tại ô tắt, vẫn cập nhật hạt cũ. Hạt lửa hết đời không mặc định đổi thành khói.
 
 Điểm sinh phân bố trong ô nguồn và dịch nhẹ theo normal; không nhảy sang ô gone. Nếu sau này dùng silhouette mịn trong ô, cần lấy mẫu vị trí hợp lệ theo cùng mask mới. Trong bản nearest, toàn ô present là vùng chọn/hiển thị hợp lệ; coverage là trọng số xấp xỉ, không biểu diễn hình học dưới cấp ô.
 
@@ -312,7 +321,7 @@ Fixture chung: docs/fixtures/paper-snapshot.v2.json, 12×8, đủ bảy phase, g
 - [ ] Gone không phát hiệu ứng, truyền nhiệt qua vật liệu hoặc xuất hiện lại trước reset.
 - [ ] Fuel=0 chưa bắt buộc coverage=0; còn than có thể âm ỉ, còn tro có thể che nền.
 - [ ] Viền lạnh không phát sáng/lửa; lửa xuất hiện từ vùng front đang hoạt động.
-- [ ] Khói vẫn phát khi fireIntensity=0; hạt cũ sống tiếp khi sources rỗng.
+- [ ] Ô còn giấy có smokeIntensity > 0 vẫn phát khói dù không còn lửa.
 - [ ] Gió đúng bốn hướng; pause/timeScale/reset/tab đúng mục 13.
 - [ ] Tăng độ mịn lưới không tự nhân tổng rate; coverage chỉ tính một lần.
 - [ ] 30/60/120 FPS cho thời gian và lượng phát tương đương khi chưa quá tải.
@@ -329,4 +338,33 @@ Thay đổi so với bộ khung trước: LogSurface -> PaperSurface; LogMateria
 
 Mọi thay đổi schema phải sửa cùng contract, JSDoc, fixture, validator và bên sử dụng, được TV1 và ít nhất một người nhận dữ liệu duyệt. So khớp phiên bản chính xác; không bỏ qua lỗi version. Thêm trường công khai nâng minor; đổi tên/đơn vị/ý nghĩa nâng major. Sửa văn phong không đổi schema không cần nâng version.
 
-Giới hạn bắt buộc: giấy phẳng, cố định; chưa có cơ học cong/rách/tách mảnh, chất lưu, oxy/nước/độ ẩm. Tro rơi, smoke ribbon và glow hậu kỳ là mở rộng sau khi các chức năng chính hoàn thiện.
+CurvedPaper biến dạng theo nhiệt và mức tiêu hao vật liệu. Chưa mô phỏng cơ học rách, tách mảnh, chất lưu hay độ ẩm. Tro rơi, smoke ribbon và glow hậu kỳ là mở rộng sau khi các chức năng chính hoàn thiện.
+
+## 16. Quy tắc mở rộng (bản tích hợp C 3D)
+
+Các bổ sung dưới đây giữ nguyên `contractVersion: '2.0.0'` và 7 `phase` với vai trò **phần mở rộng tùy chọn** để tương thích ngược với fixture/shader hiện tại và tránh lệch phiên bản giữa 4 nhánh hoàn thiện cuối. Đề xuất nâng lên `2.1.0` nếu cả nhóm chốt bắt buộc `fineMask` và `StepContext.surface` trong mọi snapshot/fixture (khi đó cập nhật đồng bộ `defaults.js`, `contracts.js`, `assertSnapshot.js`, `paper-snapshot.v2.json` và test so khớp phiên bản).
+
+### 16.1 Mặt nạ nhị phân mịn (`src/shared/fineMask.js`) & Xác thực
+- `SimulationSnapshot` có thể đính kèm view chỉ đọc tùy chọn `fineMask: { cols, rows, subdivision, data }`:
+  - `subdivision`: số nguyên trong `[1, 8]` (constructor model mặc định `4`, cảnh chính dùng `8` → `512 × 384` cho lưới nhiệt `64 × 48`).
+  - `cols = surface.cols * subdivision`, `rows = surface.rows * subdivision`.
+  - `data` là `Uint8Array(cols * rows)` chỉ mang hai giá trị nhị phân `0` (thủng) hoặc `255` (còn giấy).
+- **Xác thực (`src/shared/assertSnapshot.js`):**
+  - Snapshot thiếu `fineMask` (`undefined`, ví dụ `paper-snapshot.v2.json`) vẫn hợp lệ.
+  - Khi `fineMask` có mặt, `assertSnapshot` kiểm tra đầy đủ `subdivision` nguyên `1..8`, `cols/rows`, kiểu `Uint8Array` đúng độ dài và toàn bộ phần tử chỉ chứa `0`/`255`. Chỉ gọi xác thực toàn phần ở bước khởi tạo/reset hoặc trong test, không quét toàn bộ mặt nạ mỗi khung hình.
+  - Khi lưu/đọc snapshot qua JSON, gọi `hydrateSnapshotFineMask(snapshot)` để chuyển mảng dữ liệu JSON về lại `Uint8Array` trước khi sử dụng hoặc xác thực.
+- **Quy tắc thống nhất CPU/GPU:**
+  - Ô nguyên (`coverage >= 1 - 1e-6`) luôn giữ kín (`255`); ô `gone` luôn rỗng (`0`).
+  - Ô đang rã (`0 < coverage < 1`) nội suy song tuyến `coverage` tại tâm điểm mịn và so với ngưỡng tĩnh theo tọa độ UV và `seed`; việc chuẩn hóa ô vừa rỗng toàn bộ điểm mịn (`onCellDepleted`) được thực hiện **sau lượt nội suy** để kết quả không phụ thuộc hướng duyệt lưới.
+  - Đơn điệu chỉ xóa thêm điểm (`255 -> 0`); chỉ `reset()` mới phục hồi.
+  - `CombustionModel.ignite()` và `PaperMask.sample()` cùng gọi `isFineMaskPresentAtUV(fineMask, u, v)`: nếu UV rơi vào phần thủng bên trong một ô vẫn còn giấy thì trả `present = false` / `reason = 'hole'` ngay.
+
+### 16.2 Tín hiệu kết thúc mô phỏng (`CombustionModel.hasPendingActivity()`)
+- Trả `true` khi mô hình còn nguồn châm ngoài đang hoạt động, còn ô đang phản ứng (`flaming`/`smoldering`), còn nhiệt/khói/ánh than dư (`heating`/`cooling` có `heat >= heatingThreshold` hoặc bất kỳ intensity `> 0`); trả `false` khi toàn bộ tờ giấy chỉ còn `unburned`/`spent`/`gone` đã nguội và hết nguồn châm.
+
+### 16.3 Mặt giấy cong & điểm sinh hợp lệ (phương án C)
+- Cảnh chính dùng CurvedPaper và mask 512 × 384 (subdivision 8). Lưới nhiệt vẫn là 64 × 48.
+  - `surface.sampleAtUV(u, v)` trả `{ position, normal, present }`.
+  - `surface.sampleEmission(cellId, random)` trả điểm sinh hợp lệ trên phần còn giấy của ô (tôn trọng `fineMask`) hoặc `null`.
+  - `StepContext` truyền kèm `surface` để `FireEffect`, `SmokeEffect`, `EmberEffect` gọi chung khi sinh hạt.
+- Trình tự mỗi bước cố định: `model.step(dt)` → đồng bộ `fineMask` & bề mặt → `createSources(snapshot)` → cập nhật các hệ hạt; trước khi vẽ mới đồng bộ vật liệu, hạt và đèn. Tốc độ sinh vẫn giữ nguyên `maxRatePerM2 * areaM2 * coverage * intensity` (không nhân thêm `front` hay tỉ lệ `fineMask`). Pause đóng băng cả nhiễu theo thời gian.

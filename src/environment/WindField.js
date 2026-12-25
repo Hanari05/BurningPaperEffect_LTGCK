@@ -20,6 +20,8 @@ export class WindField {
     this._settings = { speed, angleDeg, gustStrength };
   }
 
+  get maxSpeed() { return this._settings.speed * (1+this._settings.gustStrength); }
+
   sample(position, simTime) {
     if (![position?.x, position?.y, position?.z, simTime].every(Number.isFinite)) {
       throw new RangeError('Vị trí và simTime phải hữu hạn');

@@ -1,10 +1,42 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { DoubleSide, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { createPaperMesh } from '../src/scene/PaperMesh.js';
 import { PaperSurface } from '../src/scene/PaperSurface.js';
 import { DEFAULT_SURFACE } from '../src/config/defaults.js';
 
 const fixture = () => JSON.parse(readFileSync(new URL('../docs/fixtures/paper-snapshot.v2.json', import.meta.url), 'utf8'));
+
+test('mesh có đúng kích thước, UV theo +X/+Z, normal +Y và nhận vật liệu hai mặt', () => {
+  const config = { ...DEFAULT_SURFACE, length: 0.32, width: 0.18, height: 0.045 };
+  const surface = new PaperSurface(config);
+  const material = new MeshBasicMaterial({ side: DoubleSide });
+  const mesh = createPaperMesh(config, material);
+  const { position, uv, normal } = mesh.geometry.attributes;
+  const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-7);
+  assert.equal(mesh.material, material);
+  assert.equal(mesh.geometry.index.count, 6);
+  [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(([u, v], index) => {
+    const world = surface.toWorld(u, v);
+    close(position.getX(index), world.x);
+    close(position.getY(index), world.y);
+    close(position.getZ(index), world.z);
+    assert.deepEqual([uv.getX(index), uv.getY(index)], [u, v]);
+    assert.deepEqual([normal.getX(index), normal.getY(index), normal.getZ(index)], [0, 1, 0]);
+  });
+  const u = (17.5 / config.cols);
+  const v = (12.5 / config.rows);
+  const { x, y, z } = surface.toWorld(u, v);
+  for (const sign of [-1, 1]) {
+    const hit = new Raycaster(new Vector3(x, y + sign, z), new Vector3(0, -sign, 0)).intersectObject(mesh)[0];
+    close(hit.uv.x, u);
+    close(hit.uv.y, v);
+    assert.equal(surface.cellIdAt(hit.uv.x, hit.uv.y), 12 * config.cols + 17);
+  }
+  mesh.geometry.dispose();
+  material.dispose();
+});
 
 test('bốn góc giấy, height không phải độ dày, chọn đúng biên UV=1', () => {
   const s = new PaperSurface();
