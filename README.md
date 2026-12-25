@@ -41,7 +41,7 @@ npm run build:offline
 
 Lấy `dist/index.html`, sao chép ra một thư mục riêng rồi nhấp đúp bằng trình duyệt hỗ trợ WebGL2. Bundle nhúng mã, Three.js, CSS, shader và dữ liệu. Xem [bảng kiểm tra TV4](docs/test-checklist.md) để đối chiếu phép thử `file://` và môi trường đo.
 
-GitHub Pages dùng GitHub Actions. Workflow `deploy-pages.yml` chạy khi cập nhật `main` hoặc gọi thủ công. Push riêng nhánh TV4 giữ nguyên bản Pages đang công bố.
+GitHub Pages dùng GitHub Actions. Workflow `deploy-pages.yml` chạy khi cập nhật `main` hoặc gọi thủ công. [Chạy trực tiếp GitHub Pages](https://hanari05.github.io/BurningPaperEffect_LTGCK/)
 
 ## Tài liệu cần đọc
 
