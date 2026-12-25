@@ -18,6 +18,7 @@ const vertexShader = `
   attribute float particleAlpha;
   uniform float stretchTime;
   uniform float maxStretch;
+  attribute float particleSmolder;
   varying vec2 smokeUV;
   varying float opacity;
   varying float shapePhase;
@@ -33,7 +34,8 @@ const vertexShader = `
       + perpendicular * position.y * particleSize;
     gl_Position = projectionMatrix * viewPosition;
     smokeUV = uv;
-    opacity = particleAlpha;
+    // Rendering only: retain the original alpha envelope and lifetime.
+    opacity = particleAlpha * (1.12 + 0.38 * particleSmolder);
     shapePhase = particlePosition.x * 31.0 + particlePosition.z * 27.0;
   }
 `;
@@ -48,7 +50,7 @@ const fragmentShader = `
     if (radius >= 1.0) discard;
     float wisps = 0.78 + 0.22 * sin(point.x * 8.0 + shapePhase) * sin((point.y - bend) * 5.0);
     float density = exp(-2.2 * radius * radius) * (1.0 - smoothstep(0.55, 1.0, radius));
-    gl_FragColor = vec4(vec3(0.27), opacity * density * wisps);
+    gl_FragColor = vec4(vec3(0.31,0.33,0.36), opacity * density * wisps);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -84,7 +86,7 @@ export class SmokeEffect {
     this.geometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
     this.geometry.setIndex([0, 1, 2, 0, 2, 3]);
     for (const [name, itemSize] of [['particlePosition', 3], ['particleVelocity', 3],
-      ['particleSize', 1], ['particleAlpha', 1]]) {
+      ['particleSize', 1], ['particleAlpha', 1], ['particleSmolder', 1]]) {
       this.geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(capacity * itemSize), itemSize)
         .setUsage(THREE.DynamicDrawUsage));
     }
@@ -159,6 +161,7 @@ export class SmokeEffect {
       attributes.particleVelocity.setXYZ(index, a.vx[id], a.vy[id], a.vz[id]);
       attributes.particleSize.setX(index, a.size[id]);
       attributes.particleAlpha.setX(index, a.alpha[id]);
+      attributes.particleSmolder.setX(index, this._smoldering[id]);
       index += 1;
     });
     this.geometry.instanceCount = index;

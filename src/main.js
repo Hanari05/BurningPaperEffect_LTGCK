@@ -1,4 +1,5 @@
 import './styles.css';
+import { bindPresentation } from './ui/Presentation.js';
 import { DEFAULT_RUNTIME, DEFAULT_SURFACE, DEFAULT_WIND } from './config/defaults.js';
 import { createParticleEffects } from './core/createParticleEffects.js';
 import { SceneController } from './core/SceneController.js';
@@ -60,6 +61,7 @@ try {
     },
     createEffects: (preset, seed) => createParticleEffects(scene, preset, seed),
   });
+  bindPresentation(root, controller, view, signal);
   const picking = new IgnitionController({ canvas, camera, paper, mask: controller.mask, enqueue, signal,
     onSelection: selection => {
       debug.selectCell(selection);

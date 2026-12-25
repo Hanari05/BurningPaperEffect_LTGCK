@@ -11,6 +11,28 @@ register('./helpers/glsl-loader.mjs', import.meta.url);
 const { createParticleEffects } = await import('../src/core/createParticleEffects.js');
 const { PaperMaterial } = await import('../src/effects/PaperMaterial.js');
 
+test('đổi nhiều lần khi chạy chỉ áp dụng lựa chọn cuối tại reset', t => {
+  const { controller, send, advance } = setup(t);
+  send('ignite', {u:.5, v:.5});
+  advance(2);
+  const old = controller.effects;
+  send('set-quality',{quality:'low'});
+  send('set-quality',{quality:'high'});
+  advance(.1);
+  assert.equal(controller.effects, old);
+  assert.equal(controller.pendingQuality, 'high');
+  assert.ok(old.fire.getStats().alive > 0);
+  send('reset');
+  advance(.1);
+  assert.equal(controller.pendingQuality, null);
+  assert.equal(controller.quality, 'high');
+  assert.notEqual(controller.effects, old);
+  const current = controller.effects;
+  send('reset');
+  advance(.1);
+  assert.equal(controller.effects, current);
+});
+
 // Dùng model, texture, hệ hạt và đèn thật. Bỏ qua DOM và bước vẽ WebGL.
 function setup(t) {
   const scene = new Scene();
@@ -47,6 +69,8 @@ test('châm giữa giấy, giữ một đèn khi dừng và đổi preset, reset
   assert.equal(paperMaterial.maskData[center.cellId * 4], 0);
   assert.ok(light.intensity > 0);
   assert.ok(alive().every(count => count > 0));
+  const original = controller.effects;
+  const initialObjects = scene.children.length;
   const before = [controller.snapshot.simTime, light.intensity, ...light.position, ...alive()];
   send('set-paused', { paused: true });
   advance(1);
@@ -56,10 +80,14 @@ test('châm giữa giấy, giữ một đèn khi dừng và đổi preset, reset
     controller.frame(0);
     assert.deepEqual(scene.children.filter(item => item.isPointLight), [light]);
     assert.equal(light.intensity, before[1]);
-    assert.equal(scene.children.length, 4);
+    assert.equal(scene.children.length, initialObjects);
+    assert.equal(controller.effects, original);
+    assert.deepEqual(alive(), before.slice(-3));
+    assert.equal(controller.pendingQuality, quality === 'balanced' ? null : quality);
   }
   send('reset');
   controller.frame(0.1);
+  assert.equal(controller.effects, original);
   assert.equal(controller.snapshot.simTime, 0);
   assert.equal(controller.mask.sample(0.5, 0.5).ignitable, true);
   assert.equal(paperMaterial.maskData[center.cellId * 4], 255);

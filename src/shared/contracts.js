@@ -15,7 +15,8 @@
  * @typedef {{u:number,v:number,radius:number,power:number,duration:number}} IgnitionRequest
  * @typedef {{accepted:boolean,reason:'accepted'|'hole'|'no-fuel'}} IgnitionResult
  * @typedef {{speed:number,angleDeg:number,gustStrength:number}} WindSettings
- * @typedef {{sampleAtUV?:(u:number,v:number)=>{position:Vec3,normal:Vec3,present:boolean},
+ * @typedef {{toWorld:(u:number,v:number)=>Vec3,
+ * sampleAtUV?:(u:number,v:number)=>{position:Vec3,normal:Vec3,present:boolean},
  * sampleEmission?:(cellId:number,random:()=>number)=>{position:Vec3,normal:Vec3}|null}} RuntimeSurface
  * @typedef {{simTime:number,snapshot:SimulationSnapshot,sources:EffectSource[],
  * wind:{sample:(position:Vec3,simTime:number)=>Vec3},surface?:RuntimeSurface}} StepContext

@@ -212,7 +212,7 @@ float wave3 = 0.5 + 0.5 * sin(
     float alpha =
         flameMask *
         intensity *
-        0.11 *
+        mix(0.048, 0.103, lobe) *
         flicker;
 
     if (alpha < 0.005) {

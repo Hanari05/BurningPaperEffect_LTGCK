@@ -1,6 +1,6 @@
 # Cấu trúc
 
-`[có]` đánh dấu tệp hiện có. `[TVx]` ghi người phụ trách theo [phân công](team-assignments.md). Cây dưới đây phản ánh bản tích hợp đủ bốn thành viên trên feat/paper-controller.
+`[có]` đánh dấu tệp hiện có. `[TVx]` ghi người phụ trách theo [phân công](team-assignments.md). Cây dưới đây phản ánh bản tích hợp đủ bốn thành viên trên feat/controller-final.
 
 ```text
 BurningPaperEffect_LTGCK/
@@ -46,6 +46,7 @@ BurningPaperEffect_LTGCK/
 │   │   └── ParticleEmitter.js                [có, TV3]
 │   ├── effects/
 │   │   ├── PaperMaterial.js                  [có nền, TV2 phát triển tiếp]
+│   │   ├── AshEffect.js                      [có, TV4] tro 3D từ phần giấy mất
 │   │   ├── FireEffect.js                     [có, TV2; sở hữu FireFront]
 │   │   ├── FireFront.js                      [có, TV2; ribbon chân lửa]
 │   │   ├── FireLight.js                      [có, TV2]
@@ -56,6 +57,7 @@ BurningPaperEffect_LTGCK/
 │   │   ├── fire.vert.glsl / fire.frag.glsl    [có, TV2]
 │   │   └── fire-front.vert.glsl / fire-front.frag.glsl [có, TV2]
 │   ├── interaction/IgnitionController.js     [có, TV4]
+│   ├── ui/Presentation.js                    [có, TV4] phím tắt, chế độ trình diễn, kịch bản A–D
 │   ├── ui/Controls.js                        [có, TV4]
 │   └── debug/                                [có, TV4] DebugView và FixtureFlame
 ├── tests/

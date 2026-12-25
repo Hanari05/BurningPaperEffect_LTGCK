@@ -1,4 +1,14 @@
-# Bảng tham số mô hình cháy & Kết quả đo kiểm chứng — TV1 (Lan)
+# Thông số tích hợp P1 và P2
+
+| Mức | DPR tối đa | Lửa | Rate lửa | Khói | Rate khói | Tàn |
+|---|---:|---:|---:|---:|---:|---:|
+| Thấp | 1 | 128 | 40000 | 512 | 8000 | 32 |
+| Cân bằng (mặc định) | 1,5 | 832 | 100000 | 1280 | 16000 | 64 |
+| Cao | 2 | 896 | 100000 | 2048 | 24000 | 128 |
+
+Nguồn lấy từ `src/config/qualityPresets.js`. Tro dùng tối đa 1800 mảnh. Gió ban đầu bằng 0. Shader khói nhân độ đậm khi vẽ với 1,12 cho khói thường hoặc 1,50 cho khói âm ỉ. Lửa đổi biên độ theo cụm và độ cao. Mô hình nhiệt, số hạt phát, thời gian sống và đồng hồ vẫn theo quy tắc cũ.
+
+## Bảng tham số mô hình cháy & Kết quả đo kiểm chứng — TV1 (Lan)
 
 Tài liệu tổng hợp toàn bộ tham số của [combustionParameters.js](../src/config/combustionParameters.js) và số liệu đo thực tế bằng Node.js (v24) trên nhánh **`feat/combustion-final`** đối chiếu từ mốc commit **`3d5d6d1`** (`origin/feat/paper-controller`, Phương án C 3D), theo [Hợp đồng dữ liệu v2.0.0](data-contract.md).
 

@@ -75,7 +75,7 @@ void main() {
             capFadeOut *
             vTopView *
             mix(0.075, 0.125, capNoise) *
-            mix(0.65, 1.0, clamp(vPatch, 0.0, 1.0));
+            mix(0.32, 1.12, vPatch);
 
         if (capAlpha < 0.001) discard;
 
@@ -123,7 +123,7 @@ void main() {
     float flameGroup = clamp(vPatch, 0.0, 1.0);
 
 float tipHeight = mix(
-    0.43, 0.96,
+    0.46, 0.99,
     0.72 * flameGroup + 0.28 * seedVariation
 );
 
@@ -136,7 +136,7 @@ float tipHeight = mix(
 
     float bend =
         sin(shapeHeight * 4.2 - uTime * 2.0 + phase)
-        * 0.23 * upperWeight;
+        * 0.36 * upperWeight;
 
     bend += (broadNoise - 0.5) * 0.16 * upperWeight;
 
@@ -170,7 +170,7 @@ float tipHeight = mix(
         )
     );
 
-    float edgeSoftness = 0.045 + edgeNoise * 0.025;
+    float edgeSoftness = 0.09 + edgeNoise * 0.05;
 
     float flameMask = 1.0 - smoothstep(
         max(0.0, sideWidth - edgeSoftness),
@@ -296,6 +296,7 @@ float tipHeight = mix(
         layerOpacity *
         flicker;
 
+    alpha *= mix(0.44, 1.15, smoothstep(0.04, 0.78, vPatch));
     alpha *= 1.0 - vTopView;
     if (alpha < 0.001) discard;
 

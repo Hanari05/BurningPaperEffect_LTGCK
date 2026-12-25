@@ -28,6 +28,7 @@ export function createScene(canvas, snapshot) {
   const grid = new THREE.GridHelper(1.2, 24, '#454d57', '#2b343e');
   scene.add(paper, ground, grid, new THREE.HemisphereLight(0xdbe6ff, 0x39291e, 1.6));
 
+  let gridEnabled = true;
   let pixelRatioLimit = 1;
   function resize() {
     const width = Math.max(1, canvas.clientWidth);
@@ -54,9 +55,11 @@ export function createScene(canvas, snapshot) {
   resize();
   return {
     scene, renderer, camera, paperMaterial, paper, surface, setCameraView, ash,
+    showGrid(visible) { gridEnabled = visible; },
     setPixelRatioLimit(limit) { pixelRatioLimit = limit; resize(); },
     render() {
-      grid.visible=ground.visible=camera.position.y>snapshot.surface.height+.012;
+      ground.visible = camera.position.y > snapshot.surface.height + .012;
+      grid.visible = gridEnabled && ground.visible;
       renderer.render(scene, camera);
     },
     dispose() {

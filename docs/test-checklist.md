@@ -1,6 +1,13 @@
 # Bảng kiểm tích hợp TV4
 
-## Nghiệm thu nhánh feat/controller-final
+## Bản P1/P2 dựa trên 506541d
+
+- 153/153 test Node. Build HTML độc lập. Trên Chrome ngoại tuyến, châm tâm ở gió 0 và tạm dừng giây 8. Chọn Cao từ Cân bằng giữ nguyên 577 lửa, 513 khói, 14 tàn, 87 tro đang rơi và 71 đã đọng. Sau reset, giới hạn chuyển thành 896/2048/128. Chọn lại mức hiện tại hủy việc đổi.
+- Chạy mẫu A không bén. B tàn khoảng 20,8 s, còn 1083 mảnh trên nền. C kiểm tra khói khi nguồn nhỏ. D kiểm tra hai điểm. So các góc nhìn, dùng P, G, H, F và thử điều khiển trên màn hình hẹp.
+- Đối chiếu mẫu Node ở commit 506541d, seed 2026, 1/60 s, gió 0, Cân bằng. Đỉnh lửa/khói/tàn của B là 599/992/19, D là 802/1190/23. Không bỏ lượt do đầy. Đây là số liệu nền, cần đo FPS riêng trên máy thi.
+- Kết quả và hướng dẫn dưới đây thuộc các phiên bản cũ. Quy tắc đổi chất lượng giữa lượt đã được thay thế như trên.
+
+## Nghiệm thu nhánh feat/controller-final (lịch sử)
 
 Mốc code [6e454d9](https://github.com/Hanari05/BurningPaperEffect_LTGCK/commit/6e454d976e0c4ab46f1d86d4811323f8ebb3b94a) trên nền C 3D `3d5d6d1`. Kết quả này dành cho TV4 trước khi nhận các PR cuối của TV1–TV3. Các mục phía dưới về cảnh cũ chỉ để đối chiếu.
 

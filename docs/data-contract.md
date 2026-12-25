@@ -1,5 +1,14 @@
 # Hợp đồng dữ liệu
 
+## Tích hợp hiển thị trên feat/controller-final
+
+- `StepContext.surface` của cảnh giấy dùng `toWorld(u, v)` trả về vị trí {x, y, z} theo mét. AshEffect đọc các điểm chuyển 255 → 0 và lịch sử ô trong snapshot. Sau khi cháy hết, gió có thể nhấc tro nhẹ lên một lần mà không chạy lại mô hình nhiệt.
+- FireFront nội suy đường biên trên lưới tâm ô bằng Marching Squares. Hai ô chéo được tách riêng. Kiểm tra hai đầu và trung điểm đoạn với fineMask để loại đoạn trên lỗ. Phép nội suy không sửa snapshot hoặc điểm sinh hạt.
+- Lệnh `set-quality` thay đổi ngay lúc ready. Với running hoặc finished, lưu lựa chọn cuối ở `pendingQuality` đến reset, kể cả khi paused. Chọn lại mức đang dùng sẽ hủy yêu cầu. Cảnh báo được đưa ra bằng `onQuality(current, pending)`.
+- Chạy mẫu dùng hàng đợi lệnh có sẵn, reset trước các lệnh ignite. Không thêm trường bắt buộc vào dữ liệu JSON.
+
+## Hợp đồng nền
+
 **Phiên bản: 2.0.0. Đối tượng: một tờ giấy có lưới nhiệt UV cố định và mặt hiển thị cong.** Hợp đồng này thay thế v1.0.0 của bộ khung vật liệu trước. Lửa, khói, than hồng, vòng đời hạt và phối hợp hiệu ứng vẫn là yêu cầu Level 3.
 
 Đây là mô hình đồ họa game xấp xỉ, không phải mô phỏng hóa học chính xác. Heat không phải độ C. Các từ **phải/không được** là quy tắc kết nối; ngưỡng và tham số ghi gợi ý có thể hiệu chỉnh trong phạm vi đã công bố.

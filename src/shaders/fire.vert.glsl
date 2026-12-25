@@ -46,6 +46,8 @@ void main() {
             - uTime * 1.7
         );
 
+    // Cluster neighboring flames without changing their particle anchors.
+    vPatch = smoothstep(0.19, 0.83, vPatch);
     float widthVariation = fract(aSeed * 17.31);
     float heightVariation = fract(aSeed * 13.17);
 
@@ -56,11 +58,12 @@ void main() {
     );
 
     float flameHeight = aSize * mix(
-        1.28,
-        1.52,
+        1.38,
+        1.85,
         heightVariation
     );
 
+    flameHeight *= mix(0.82, 1.24, vPatch);
     float height = clamp(position.y, 0.0, 1.0);
 
     vec3 localPosition = vec3(
@@ -72,7 +75,11 @@ void main() {
     float bendWeight =
         height * height * (3.0 - 2.0 * height);
 
+    // A common lateral sway breaks up parallel columns but keeps the foot fixed.
+    vec2 flow = vec2(sin(dot(anchorXZ, vec2(77., 38.)) + uTime * 3.5),
+                     cos(dot(anchorXZ, vec2(-46., 92.)) - uTime * 2.8));
     vec3 bendOffset = aDrift * bendWeight;
+    bendOffset.xz += flow * flameHeight * bendWeight * .155;
 
     vec3 worldLocalPosition =
         aCenter +

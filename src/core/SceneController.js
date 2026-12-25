@@ -19,6 +19,7 @@ export class SceneController {
     this.surface = view.surface ?? new PaperSurface(this.snapshot.surface);
     this.mask = new PaperMask(this.snapshot);
     this.sources = this.surface.createSources(this.snapshot);
+    this.pendingQuality = null;
     this.setQuality(DEFAULT_QUALITY);
   }
 
@@ -57,6 +58,11 @@ export class SceneController {
     this.runState = 'ready';
     this.clock.reset();
     this.snapshot = this.readSnapshot(0, true);
+    if (this.pendingQuality) {
+      this.setQuality(this.pendingQuality);
+      this.pendingQuality = null;
+      this.onQuality?.(this.quality, null);
+    }
     this.sources = this.surface.createSources(this.snapshot);
     for (const effect of Object.values(this.effects)) effect.reset({ seed: this.snapshot.seed });
     this.view.ash?.reset(this.snapshot);
@@ -98,7 +104,15 @@ export class SceneController {
         case 'set-wind': this.wind.setSettings(payload); break;
         case 'set-time-scale': this.settings.timeScale = payload.timeScale; break;
         case 'set-debug-mode': this.view.paperMaterial.setDebugMode(payload.mode); break;
-        case 'set-quality': this.setQuality(payload.quality); break;
+        case 'set-quality': {
+          const next = payload.quality;
+          if (!Object.hasOwn(QUALITY_PRESETS, next)) break;
+          // A pool owns its particles. Do not replace it while the scene is in use.
+          if (this.runState === 'ready' || this.preview) this.setQuality(next);
+          this.pendingQuality = next === this.quality ? null : next;
+          this.onQuality?.(this.quality, this.pendingQuality);
+          break;
+        }
         case 'set-view': this.view.setCameraView(payload.view); break;
       }
     });
