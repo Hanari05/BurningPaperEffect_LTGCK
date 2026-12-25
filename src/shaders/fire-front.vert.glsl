@@ -3,7 +3,8 @@ attribute vec2 aWindDrift;
 
 varying vec2 vUv;
 varying float vIntensity;
-varying vec3 vWorldPosition;
+uniform float uTime;
+varying float vCluster;
 
 void main() {
     vUv = uv;
@@ -16,7 +17,7 @@ void main() {
     vec4 worldPosition =
         modelMatrix * vec4(bentPosition, 1.0);
 
-    vWorldPosition = worldPosition.xyz;
+    vCluster = fireCluster(position.xz, uTime);
 
     gl_Position =
         projectionMatrix *

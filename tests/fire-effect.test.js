@@ -563,10 +563,20 @@ test('fire: sync khong thay doi thoi gian hoac buffer', () => {
     true
 );
 
-assert.equal(
-    effect.geometry.attributes.position.count,
-    24
-);
+    const { position, uv, aTopCap } = effect.geometry.attributes;
+    assert.equal(position.count, 3 * 5 * 2 + 4);
+    assert.equal(effect.geometry.index.count, (3 * 4 + 1) * 6);
+    assert.equal(uv.count, position.count);
+    assert.equal(aTopCap.count, position.count);
+    assert.ok(effect.geometry.index.array.every(i => i < position.count));
+    for (let i = 0; i < position.count; i++) {
+        const isCap = i >= 30;
+        assert.equal(aTopCap.getX(i), Number(isCap));
+        if (!isCap) {
+            assert.equal(position.getY(i), Math.floor((i % 10) / 2) / 4);
+            assert.equal(uv.getY(i), position.getY(i));
+        }
+    }
 
 assert.equal(
     effect.geometry.attributes.aCenter.isInstancedBufferAttribute,

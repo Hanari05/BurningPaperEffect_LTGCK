@@ -1,4 +1,4 @@
-uniform sampler2D fineMap;
+uniform sampler2D edgeMap;
 uniform bool hasFine;
 uniform vec2 fineSize;
 varying vec3 sheetNormal;
@@ -96,6 +96,17 @@ vec4 sampleSmoothState(vec2 uv, vec4 fallbackState, out vec2 warmth) {
   return fallbackState;
 }
 
+// R8 narrow-band SDF, in fine texels. Keep this kernel in sync with picking.
+float paperDistance(vec2 uv) {
+  vec2 s = vec2(0.65) / fineSize;
+  float mean = (texture2D(edgeMap, uv - s).r + texture2D(edgeMap, uv + s).r
+    + texture2D(edgeMap, uv + vec2(s.x, -s.y)).r
+    + texture2D(edgeMap, uv + vec2(-s.x, s.y)).r) * 0.25;
+  vec2 p = uv * fineSize - 0.5;
+  float grain = 0.12 * sin(1.7 * p.x + sin(1.3 * p.y)) * sin(2.1 * p.y - 0.8 * p.x);
+  return (mix(texture2D(edgeMap, uv).r, mean, 0.6) * 255.0 - 128.0) / 32.0 + grain;
+}
+
 void main() {
   // Preserve the shared CPU/GPU cell lookup rule.
   vec2 cell = min(
@@ -111,10 +122,10 @@ void main() {
   vec4 mask = texture2D(maskMap, lookupUv);
   // R: coverage, G: front, B: glow, A: phase
 
-  // Preserve the shared material presence rule.
-  if (hasFine ? texture2D(fineMap,vUv).r < 0.5 : mask.r * 255.0 < coverageCutoffByte + 0.5) {
-    discard;
-  }
+  float d = hasFine ? paperDistance(vUv) : 4.0;
+  float aa = clamp(0.65 * fwidth(d), 0.025, 0.85);
+  float edgeAlpha = smoothstep(-aa, aa, d);
+  if (edgeAlpha <= 0.0 || (!hasFine && mask.r * 255.0 < coverageCutoffByte + 0.5)) discard;
 
   // Large-scale paper color variation.
   float largeGrain = paperNoise(vUv * 28.0);
@@ -286,19 +297,11 @@ float ashVariation = mix(
   );
 
 
-// Sample the same binary sheet as picking. Extra taps affect color only.
-vec2 texel=1.0/fineSize;
-float lost=0.0;
-if(hasFine){
-  for(int i=0;i<8;i++){
-    float phi=float(i)*.785398;
-    vec2 stepUV=vec2(cos(phi),sin(phi))*texel;
-    lost+=(1.0-texture2D(fineMap,vUv+stepUV*1.25).r)*.085;
-    lost+=(1.0-texture2D(fineMap,vUv+stepUV*3.0).r)*.04;
-  }
-}
-float fringe=smoothstep(.01,.42,lost);
-color=mix(color,vec3(.027,.012,.006),fringe*.91);
+// Broader carbonized band and a thin, irregular hot rim.
+float rimWidth = 0.85 + 0.55 * fineGrain + 0.45 * scorchDetail;
+float fringe = 1.0 - smoothstep(0.0, rimWidth + aa, d);
+float carbon = 1.0 - smoothstep(0.0, 2.65 + 0.8 * charGrain, d);
+color = mix(color, vec3(.027,.012,.006), carbon * .91);
 vec3 N=normalize(sheetNormal)*(gl_FrontFacing?1.0:-1.0);
 float light=dot(N,normalize(vec3(-.56,.74,-.40)));
 color*=clamp(.59+.51*light,.36,1.04);
@@ -353,7 +356,7 @@ color += hotEdgeColor * edgeGlow * (0.08+0.44*fuel)*(0.6+0.65*scorchDetail);
     );
   }
 
-  gl_FragColor = vec4(color, 1.0);
+  gl_FragColor = vec4(color, edgeAlpha);
 
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

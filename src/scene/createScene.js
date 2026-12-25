@@ -17,7 +17,8 @@ export function createScene(canvas, snapshot) {
   orbit.maxDistance = 0.9;
   orbit.maxPolarAngle = Math.PI;
 
-  const paperMaterial = new PaperMaterial(snapshot);
+  const gl = renderer.getContext();
+  const paperMaterial = new PaperMaterial(snapshot, gl.getParameter(gl.SAMPLES) > 1);
   const surface = new CurvedPaper(snapshot.surface);
   const paper = surface.buildMesh(paperMaterial.material);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(3, 3),

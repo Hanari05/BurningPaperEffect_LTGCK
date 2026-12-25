@@ -1,4 +1,4 @@
-const labels = { fire: 'Lửa', smoke: 'Khói', embers: 'Tàn' };
+const labels = { fire: 'Lửa', smoke: 'Khói', ribbons: 'Sợi khói', embers: 'Tàn' };
 const modes = { fixture: 'Cảnh mẫu', intact: 'Giấy nguyên', ready: 'Chưa châm', running: 'Đang chạy', paused: 'Tạm dừng', finished: 'Đã tàn' };
 const phases = {
   unburned: 'Giấy nguyên', heating: 'Đang nóng', flaming: 'Đang cháy', smoldering: 'Âm ỉ',

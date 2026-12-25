@@ -22,7 +22,7 @@ void main() {
     vLife = aLife;
     vSeed = aSeed;
     vUv = uv;
-        vTopCap = aTopCap;
+    vTopCap = aTopCap;
 
     vec3 anchorWorld =
         (modelMatrix * vec4(aCenter, 1.0)).xyz;
@@ -33,37 +33,24 @@ void main() {
 
     vTopView = smoothstep(0.72, 0.96, viewDir.y);
 
+    // Cull fully transparent cap/side geometry before rasterization.
+    if ((aTopCap > 0.5 && vTopView == 0.0) || (aTopCap < 0.5 && vTopView == 1.0)) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
+
     // Spatially coherent flame groups.
     vec2 anchorXZ = aCenter.xz;
 
-    vPatch = 0.5
-        + 0.25 * sin(
-            dot(anchorXZ, vec2(95.0, 61.0))
-            + uTime * 2.2
-        )
-        + 0.25 * sin(
-            dot(anchorXZ, vec2(-74.0, 110.0))
-            - uTime * 1.7
-        );
-
-    // Cluster neighboring flames without changing their particle anchors.
-    vPatch = smoothstep(0.19, 0.83, vPatch);
+    vPatch = fireCluster(anchorXZ, uTime);
     float widthVariation = fract(aSeed * 17.31);
     float heightVariation = fract(aSeed * 13.17);
-
-    float flameWidth = aSize * mix(
-        1.32,
-        1.54,
-        widthVariation
-    );
-
-    float flameHeight = aSize * mix(
-        1.38,
-        1.85,
-        heightVariation
-    );
-
-    flameHeight *= mix(0.82, 1.24, vPatch);
+    float pulse = sin(dot(anchorXZ, vec2(154.0, -87.0)) + uTime * 6.8);
+    float flare = smoothstep(0.65, 1.0, pulse) * vPatch;
+    // Keep small flames near the surface between larger, breathing plumes.
+    float flameWidth = aSize * mix(0.96, 1.42, widthVariation) * mix(0.69, 1.0, vPatch);
+    float flameHeight = aSize * mix(1.34, 2.02, heightVariation)
+        * (0.45 + 0.98 * vPatch * vPatch + 0.26 * flare);
     float height = clamp(position.y, 0.0, 1.0);
 
     vec3 localPosition = vec3(
@@ -76,10 +63,11 @@ void main() {
         height * height * (3.0 - 2.0 * height);
 
     // A common lateral sway breaks up parallel columns but keeps the foot fixed.
-    vec2 flow = vec2(sin(dot(anchorXZ, vec2(77., 38.)) + uTime * 3.5),
-                     cos(dot(anchorXZ, vec2(-46., 92.)) - uTime * 2.8));
+    float wave = uTime * 5.2 - height * 5.4;
+    vec2 flow = vec2(sin(dot(anchorXZ, vec2(90., 38.)) + wave),
+                     cos(dot(anchorXZ, vec2(-46., 92.)) - wave * 0.84));
     vec3 bendOffset = aDrift * bendWeight;
-    bendOffset.xz += flow * flameHeight * bendWeight * .155;
+    bendOffset.xz += flow * flameHeight * bendWeight * 0.145;
 
     vec3 worldLocalPosition =
         aCenter +

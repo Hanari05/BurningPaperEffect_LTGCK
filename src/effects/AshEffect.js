@@ -1,37 +1,14 @@
 import * as THREE from 'three';
 
-// Each contour forms a slightly creased flake with independently shaded facets.
-const unit=x=>Math.min(1,Math.max(0,x));
-const contours = [
-  [[-.58,-.32],[.17,-.5],[.6,.25],[-.22,.49]],
-  [[-.53,-.4],[-.08,-.26],[.47,-.47],[.32,.03],[.52,.45],[-.46,.28]],
-  [[-.58,-.33],[.26,-.38],[.58,-.1],[-.12,.56],[-.43,.2]],
-];
+import { createAshMeshes } from './AshGeometry.js';
 
-function flake(contour, capacity) {
-  const vertices = [], colors = [];
-  contour.forEach(([x,z], i) => {
-    const [u,v] = contour[(i+1) % contour.length];
-    vertices.push(0,.105,0, x,.025*(i%2),z, u,.025*((i+1)%2),v);
-    const f = [1,.54,.89,.7,.95,.64][i];
-    for (const shade of [f,f*.73,f*.86]) colors.push(shade,shade,shade);
-  });
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-  const material = new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
-  const mesh = new THREE.InstancedMesh(geometry, material, capacity);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.frustumCulled = false;
-  mesh.count = 0;
-  return mesh;
-}
+const unit=x=>Math.min(1,Math.max(0,x));
 
 export class AshEffect {
   constructor({scene,snapshot,groundY,capacity=1800}) {
     this.capacity = capacity;
     this.groundY = groundY;
-    this.parts = contours.map(c=>flake(c, Math.ceil(capacity/contours.length)));
+    this.parts = createAshMeshes(capacity);
     scene.add(...this.parts);
     this.temp = new THREE.Object3D();
     this.color = new THREE.Color();
@@ -86,7 +63,13 @@ export class AshEffect {
     if(!mask || !this.previous || this.flakes.length>=this.capacity) return;
     const {cols,rows,data}=mask, s=snapshot.surface;
     const weight=s.length*s.width*15800/data.length;
-    for(let i=0;i<data.length;i++) {
+    // Compare four mask samples at once. Preserve byte order for changed
+    // groups and support small, unaligned fixture masks.
+    const words = data.byteOffset % 4 === 0 ? Math.floor(data.length/4) : 0;
+    const now = new Uint32Array(data.buffer,words ? data.byteOffset : 0,words);
+    const prev = new Uint32Array(this.previous.buffer,this.previous.byteOffset,words);
+    for (let i=0; i<data.length; i++) {
+      if (!(i&3) && (i>>>2)<words && now[i>>>2]===prev[i>>>2]) { i+=3; continue; }
       if(data[i] || !this.previous[i]) continue;
       this.previous[i]=0;
       const x=i%cols,y=Math.floor(i/cols),u=(x+.5)/cols,v=(y+.5)/rows;
@@ -130,6 +113,10 @@ export class AshEffect {
     p.follow=.13+.46*light;
     p.flutter=.012+.025*light;
     p.spin=(this.random()-.5)*(5+light*11);
+    p.frequency=5.2+4.2*light+1.3*Math.sin(p.phase);
+    p.fold=.58+.66*(.5+.5*Math.cos(p.phase*3));
+    p.pitch=0;
+    p.roll=0;
   }
 
   // Limit each flake to one gust lift to allow a steady wind to settle.
@@ -146,6 +133,7 @@ export class AshEffect {
   }
 
   land(p) {
+    p.pitch=p.roll=0;
     if(p.fracture && this.flakes.length+2<=this.capacity) {
       p.fracture=false;
       // Three shards share the parent area and rebound briefly.
@@ -153,6 +141,8 @@ export class AshEffect {
       for(let j=0;j<3;j++) {
         const q=j===2?p:{...p};
         const angle=p.phase+2*Math.PI*j/3;
+        q.phase=angle;
+        q.yaw=angle+.35*Math.sin(p.yaw);
         this.dynamics(q,size);
         q.vx=.032*Math.cos(angle);
         q.vz=.032*Math.sin(angle);
@@ -170,7 +160,6 @@ export class AshEffect {
     this.piles.set(p.bin,depth+p.layer);
     p.y=p.floor=this.groundY+.00018+Math.min(.0024,depth);
     p.vx=p.vy=p.vz=0;
-    p.yaw+=p.spin*p.age;
     p.landed=true;
   }
   step(dt,context) {
@@ -203,10 +192,22 @@ export class AshEffect {
       if(!p.landed) {
         const w=wind.sample(p,time);
         const k=1-Math.exp(-p.drag*dt);
-        const flutter=p.age*7+p.phase;
-        p.vx+=(w.x*p.follow+p.flutter*Math.sin(flutter)-p.vx)*k;
-        p.vz+=(w.z*p.follow+p.flutter*.8*Math.cos(flutter*.78)-p.vz)*k;
-        p.vy+=(-p.fall+.027*p.heat*p.intensity-p.vy)*k;
+        // A lighter flake rocks faster. Couple its drift and descent to
+        // the same rocking cycle so it slows on the broadside of each turn.
+        const phase=p.age*p.frequency+p.phase;
+        const sway=Math.sin(phase+.39*Math.sin(.57*phase+p.phase));
+        const bank=Math.cos(.77*phase+p.phase);
+        const gust=unit(Math.hypot(w.x,w.z)*2);
+        const lateral=p.flutter*(1+.38*gust);
+        p.vx+=(w.x*p.follow+lateral*sway-p.vx)*k;
+        p.vz+=(w.z*p.follow+lateral*.84*bank-p.vz)*k;
+        const descent=p.fall*(.86+.28*sway*sway);
+        p.vy+=(-descent+.027*p.heat*p.intensity-p.vy)*k;
+        const clearance=unit((p.y-p.floor)/(.003+p.size));
+        const free=clearance*clearance*(3-2*clearance);
+        p.yaw+=dt*free*(p.spin*(.65+.25*bank)+1.4*sway);
+        p.pitch=free*(.84*sway+.24*Math.sin(phase*.43));
+        p.roll=free*(.74*bank+.32*gust*Math.sin(phase*1.6));
         p.x+=p.vx*dt;
         p.z+=p.vz*dt;
         p.y+=p.vy*dt;
@@ -223,14 +224,15 @@ export class AshEffect {
       const p=this.flakes[i];
       if(!p.dirty)continue;
       const mesh=this.parts[i%n], slot=Math.floor(i/n);
-      const tilt=p.landed?0:Math.min(1,(p.y-p.floor)/.005);
       o.position.set(p.x,p.y,p.z);
-      o.rotation.set(tilt*(p.age*p.spin+Math.sin(p.age*7+p.phase)),
-        p.yaw+tilt*p.age*p.spin,tilt*1.08*Math.cos(p.age*8+p.phase),'YXZ');
-      o.scale.set(p.size,p.size,p.size*p.aspect);
+      o.rotation.set(p.pitch,p.yaw,p.roll,'YXZ');
+      o.scale.set(p.size,p.size*p.fold*(p.landed ? .60 : 1),p.size*p.aspect);
       o.updateMatrix();
       mesh.setMatrixAt(slot,o.matrix);
-      const t=p.tint,h=p.heat;
+      // Shade folded carbon by orientation; the residual glow fades
+      // independently, including after touchdown.
+      const light=.70+.30*Math.abs(Math.cos(p.pitch)*Math.cos(p.roll));
+      const t=p.tint*light,h=p.heat;
       this.color.setRGB(t+(1.3-t)*h,t*.96*(1-h)+.22*h*h,t*.89*(1-h)+.018*h);
       mesh.setColorAt(slot,this.color);
       mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;

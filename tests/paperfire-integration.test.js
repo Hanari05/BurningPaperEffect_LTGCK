@@ -72,6 +72,8 @@ test('châm giữa giấy, giữ một đèn khi dừng và đổi preset, reset
   assert.ok(alive().every(count => count > 0));
   const original = controller.effects;
   const initialObjects = scene.children.length;
+  assert.equal(scene.children.filter(item => item.name === 'SmokeRibbon').length, 1);
+  const frozenCounts = alive();
   const before = [controller.snapshot.simTime, light.intensity, ...light.position, ...alive()];
   send('set-paused', { paused: true });
   advance(1);
@@ -83,7 +85,7 @@ test('châm giữa giấy, giữ một đèn khi dừng và đổi preset, reset
     assert.equal(light.intensity, before[1]);
     assert.equal(scene.children.length, initialObjects);
     assert.equal(controller.effects, original);
-    assert.deepEqual(alive(), before.slice(-3));
+    assert.deepEqual(alive(), frozenCounts);
     assert.equal(controller.pendingQuality, quality === 'balanced' ? null : quality);
   }
   send('reset');
@@ -93,7 +95,8 @@ test('châm giữa giấy, giữ một đèn khi dừng và đổi preset, reset
   assert.equal(controller.mask.sample(0.5, 0.5).ignitable, true);
   assert.equal(paperMaterial.maskData[center.cellId * 4], 255);
   assert.equal(light.intensity, 0);
-  assert.deepEqual(alive(), [0, 0, 0]);
+  assert.deepEqual(alive(), [0, 0, 0, 0]);
+  assert.equal(controller.effects.ribbons.mesh.visible, false);
 });
 
 test('cùng điều kiện sau 10 lượt reset và đổi chất lượng, không nhân đôi đèn', t => {
@@ -116,7 +119,13 @@ test('cùng điều kiện sau 10 lượt reset và đổi chất lượng, khô
     assert.equal(scene.children.filter(item => item.isPointLight).length, 1);
     for (const effect of Object.values(controller.effects)) {
       const stats = effect.getStats();
-      assert.equal(stats.alive + stats.droppedBirths + (stats.missedSamples ?? 0), 0);
+      assert.equal(stats.alive, 0);
+      if (effect === controller.effects.ribbons) {
+        assert.equal(effect.mesh.geometry.drawRange.count, 0);
+        assert.equal(scene.children.filter(item => item.name === 'SmokeRibbon').length, 1);
+      } else {
+        assert.equal(stats.droppedBirths + (stats.missedSamples ?? 0), 0);
+      }
     }
   }
 });

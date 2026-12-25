@@ -17,7 +17,7 @@ export class SceneController {
     this.runState = 'ready';
     this.snapshot = this.readSnapshot(0, true);
     this.surface = view.surface ?? new PaperSurface(this.snapshot.surface);
-    this.mask = new PaperMask(this.snapshot);
+    this.mask = new PaperMask(this.snapshot, view.paperMaterial.edge);
     this.sources = this.surface.createSources(this.snapshot);
     this.pendingQuality = null;
     this.setQuality(DEFAULT_QUALITY);

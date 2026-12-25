@@ -4,6 +4,7 @@ import { ParticlePool } from '../particles/ParticlePool.js';
 import { isMaterialPresent } from '../shared/paperRules.js';
 import { FireFront } from './FireFront.js';
 
+import clusterShader from '../shaders/fire-cluster.glsl?raw';
 import vertexShader from '../shaders/fire.vert.glsl?raw';
 import fragmentShader from '../shaders/fire.frag.glsl?raw';
 
@@ -103,106 +104,35 @@ export class FireEffect {
         // Three crossed planes for each fire particle.
         this.geometry = new THREE.InstancedBufferGeometry();
 
-        const HALF = 0.5;
-        const COS60 = 0.5;
-        const SIN60 = 0.8660254;
+        // Four vertical spans per plane allow the rising flow to curve the
+        // plume between its root and tip. Share vertices between spans.
+        const vertices = [], uvs = [], indices = [], topCapFlags = [];
+        const quad = i => indices.push(i, i + 1, i + 3, i, i + 3, i + 2);
+        for (const angle of [0, Math.PI / 3, -Math.PI / 3]) {
+            for (let row = 0; row <= 4; row++) {
+                const y = row / 4;
+                for (const x of [-0.5, 0.5]) {
+                    vertices.push(x * Math.cos(angle), y, x * Math.sin(angle));
+                    uvs.push(x + 0.5, y);
+                    topCapFlags.push(0);
+                }
+                if (row > 0) quad(topCapFlags.length - 4);
+            }
+        }
 
-        const vertices = new Float32Array([
-            // Plane 1: angle 0 deg
-            -HALF, 0, 0,
-             HALF, 0, 0,
-             HALF, 1, 0,
-
-            -HALF, 0, 0,
-             HALF, 1, 0,
-            -HALF, 1, 0,
-
-            // Plane 2: angle 60 deg
-            -HALF * COS60, 0, -HALF * SIN60,
-             HALF * COS60, 0,  HALF * SIN60,
-             HALF * COS60, 1,  HALF * SIN60,
-
-            -HALF * COS60, 0, -HALF * SIN60,
-             HALF * COS60, 1,  HALF * SIN60,
-            -HALF * COS60, 1, -HALF * SIN60,
-
-            // Plane 3: angle 120 deg
-             HALF * COS60, 0, -HALF * SIN60,
-            -HALF * COS60, 0,  HALF * SIN60,
-            -HALF * COS60, 1,  HALF * SIN60,
-
-             HALF * COS60, 0, -HALF * SIN60,
-            -HALF * COS60, 1,  HALF * SIN60,
-             HALF * COS60, 1, -HALF * SIN60,
-
-                         // Soft top cap for near-overhead views.
-            -HALF, 0.24, -HALF,
-             HALF, 0.24, -HALF,
-             HALF, 0.24,  HALF,
-
-            -HALF, 0.24, -HALF,
-             HALF, 0.24,  HALF,
-            -HALF, 0.24,  HALF,
-        ]);
-
-        const uvs = new Float32Array([
-            // Plane 1
-            0, 0,
-            1, 0,
-            1, 1,
-
-            0, 0,
-            1, 1,
-            0, 1,
-
-            // Plane 2
-            0, 0,
-            1, 0,
-            1, 1,
-
-            0, 0,
-            1, 1,
-            0, 1,
-
-            // Plane 3
-            0, 0,
-            1, 0,
-            1, 1,
-
-            0, 0,
-            1, 1,
-            0, 1,
-
-                        // Top cap
-            0, 0,
-            1, 0,
-            1, 1,
-
-            0, 0,
-            1, 1,
-            0, 1,
-        ]);
-
-        this.geometry.setAttribute(
-            'position',
-            new THREE.BufferAttribute(vertices, 3)
-        );
-
-        this.geometry.setAttribute(
-            'uv',
-            new THREE.BufferAttribute(uvs, 2)
-        );
-
-                const topCapFlags = new Float32Array(
-            vertices.length / 3
-        );
-
-        topCapFlags.fill(1, topCapFlags.length - 6);
-
-        this.geometry.setAttribute(
-            'aTopCap',
-            new THREE.BufferAttribute(topCapFlags, 1)
-        );
+        // One separate horizontal cap for the overhead camera.
+        quad(topCapFlags.length);
+        for (const z of [-0.5, 0.5]) {
+            for (const x of [-0.5, 0.5]) {
+                vertices.push(x, 0.24, z);
+                uvs.push(x + 0.5, z + 0.5);
+                topCapFlags.push(1);
+            }
+        }
+        this.geometry.setIndex(indices);
+        this.geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+        this.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        this.geometry.setAttribute('aTopCap', new THREE.Float32BufferAttribute(topCapFlags, 1));
 
         // Per-particle instance attributes.
         this.geometry.setAttribute(
@@ -245,7 +175,7 @@ export class FireEffect {
         this.geometry.instanceCount = 0;
 
         this.material = new THREE.ShaderMaterial({
-            vertexShader,
+            vertexShader: clusterShader + "\n" + vertexShader,
             fragmentShader,
             uniforms: {
                 uTime: { value: 0 },
