@@ -1,8 +1,10 @@
-# PaperFire — Mô phỏng giấy cháy 3D
+# PaperFire v1.0.0 — Mô phỏng giấy cháy 3D
 
 **[🔥 Mở PaperFire trên GitHub Pages](https://hanari05.github.io/BurningPaperEffect_LTGCK/)** · **[⬇️ Tải PaperFire.html để chạy offline](https://github.com/Hanari05/BurningPaperEffect_LTGCK/releases/latest/download/PaperFire.html)** · [Cài đặt và đóng gói](#build) · [Tài liệu kỹ thuật](#docs)
 
 PaperFire là đồ án cuối kỳ môn Lập trình game, hướng đến **Level 3**. Nhóm sử dụng JavaScript, Three.js và GLSL để mô phỏng quá trình một tờ giấy bắt lửa, cháy lan, cong mép, tạo lỗ thủng và để lại tro. Bạn có thể châm nhiều điểm, đổi góc nhìn và theo dõi từng giai đoạn từ lúc giấy nóng lên đến khi than nguội.
+
+![Giấy co và cuộn mép khi cháy, khói dạng sợi và tro rơi xuống nền](docs/images/paperfire-final.png)
 
 ## Trải nghiệm trong một phút
 
@@ -17,10 +19,11 @@ PaperFire là đồ án cuối kỳ môn Lập trình game, hướng đến **Le
 | Thành phần | Cách mô phỏng |
 | --- | --- |
 | Cháy lan | Lưới nhiệt 64 × 48 theo dõi nhiệt, nhiên liệu, than và tro. Nguồn yếu có thể không bén. Vùng còn nhiên liệu có thể được châm lại sau khi tự tắt. |
-| Hình dạng và vật liệu | Mặt giấy cong theo mức hư hại. Mặt nạ 512 × 384 xác định phần còn lại của giấy và chặn thao tác châm vào lỗ. |
-| Lửa và ánh sáng | Shader tạo nhiều lớp màu, biến thiên độ cao và chuyển động theo cụm. Marching Squares nội suy đường biên lửa. Ánh sáng trên nền thay đổi theo lửa và than nóng. |
-| Khói và tàn lửa | Các hệ hạt có thời gian sống riêng. Khói vẫn có thể sinh ra khi giấy cháy âm ỉ. Tàn lửa bay lên, nguội dần rồi biến mất. |
-| Tro rơi | Mảnh tro 3D sinh từ vùng giấy vừa mất, xoay và trôi theo gió. Mảnh lớn có thể vỡ khi chạm nền. Tro nguội đọng lại cho đến khi đặt lại. |
+| Mép cháy | Mặt nạ 512 × 384 và trường khoảng cách có dấu (SDF) giúp làm mịn mép lỗ và viền than hồng. Khi châm bằng chuột, ứng dụng kiểm tra phần giấy còn lại. |
+| Biến dạng 3D | Lưới giấy 128 × 96 co và nhăn theo nhiệt độ, nhiên liệu và lượng giấy bị mất. Mép giấy cuộn lên, các nguồn phát hiệu ứng bám theo bề mặt mới. |
+| Lửa và ánh sáng | Các cụm lửa cao thấp xen kẽ, có lõi sáng, thân uốn cong và đầu lửa tách nhánh. Marching Squares nội suy đường biên lửa. Ánh sáng trên nền thay đổi theo lửa và than nóng. |
+| Khói và tàn lửa | Các dải khói mảnh uốn theo gió và tan dần trong lớp khói khuếch tán. Khói vẫn có thể sinh ra khi giấy cháy âm ỉ. Tàn lửa bay lên, nguội dần rồi biến mất. |
+| Tro rơi | Mảnh tro có 5–9 đỉnh, mép sứt và nếp gấp. Mảnh nhẹ chao đảo và trôi theo gió. Mảnh lớn có thể vỡ khi chạm nền. Tro nguội đọng lại trên nền. Gió mạnh có thể cuốn các mảnh nhẹ lên lần nữa. |
 
 ### Bốn kịch bản có sẵn
 
@@ -81,15 +84,19 @@ npm run build:offline
 
 Lệnh build tự kiểm tra thư mục `dist` chỉ có một file HTML độc lập. Dùng `npm run verify:singlefile` để kiểm tra lại hoặc `npm run preview` để xem bản build qua máy chủ cục bộ.
 
+### Kiểm tra bản Final
+
+Bản v1.0.0 có 168 kiểm thử tự động. Để kiểm tra hình ảnh, chạy mẫu B, tạm dừng khi giấy thủng rồi đổi giữa bốn góc camera. Chọn **Tiếp tục** và chờ đến khi hiện **Đã tàn**. Tăng gió lên 0,48 m/s để quan sát tro nhẹ bị cuốn lên. Khi phóng gần trên máy có GPU yếu, có thể chọn chất lượng **Thấp** rồi chạy lại mẫu.
+
 ### Triển khai GitHub Pages
 
 [Workflow triển khai](.github/workflows/deploy-pages.yml) chạy khi có thay đổi trên `main` hoặc khi kích hoạt thủ công. GitHub Actions cài thư viện, chạy kiểm thử, tạo bản HTML và xuất bản nội dung `dist` lên [GitHub Pages](https://hanari05.github.io/BurningPaperEffect_LTGCK/). Theo dõi [lịch sử các lần triển khai](https://github.com/Hanari05/BurningPaperEffect_LTGCK/actions/workflows/deploy-pages.yml).
 
 ## Kiến trúc và giới hạn
 
-`SceneController` cập nhật mô hình theo bước cố định 1/60 giây. Các hiệu ứng cùng đọc trạng thái giấy ở mỗi bước. Hệ thống tái sử dụng hạt và dùng `InstancedMesh` để vẽ nhiều mảnh tro. Cấu hình mặc định cho phép tối đa 832 hạt lửa, 1.280 hạt khói và 64 tàn lửa cùng lúc.
+`SceneController` cập nhật mô hình theo bước cố định 1/60 giây. Các hiệu ứng cùng đọc trạng thái giấy ở mỗi bước. Hệ thống tái sử dụng hạt và dùng `InstancedMesh` để vẽ nhiều mảnh tro. Cấu hình mặc định cho phép tối đa 832 hạt lửa, 1.280 hạt khói, 14 dải khói, 64 tàn lửa và 1.800 mảnh tro cùng lúc.
 
-Đây là mô phỏng đồ họa thời gian thực. Gió tác động lên lửa, khói, tàn và tro. Mô hình truyền nhiệt trên giấy hiện độc lập với gió. Khói được dựng bằng hạt, độ dày lớp tro là xấp xỉ và mỗi mảnh tro nhẹ có thể được gió nhấc lên lại một lần.
+Đây là mô phỏng đồ họa thời gian thực. Gió tác động lên lửa, khói, tàn và tro. Mô hình truyền nhiệt trên giấy hiện độc lập với gió. Khói kết hợp hạt và dải hình học. Độ dày lớp tro là xấp xỉ và mỗi mảnh tro nhẹ có thể được gió nhấc lên lại một lần.
 
 ## Nhóm thực hiện
 

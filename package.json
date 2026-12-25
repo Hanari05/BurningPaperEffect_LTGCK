@@ -1,9 +1,9 @@
 {
   "name": "paperfire-level3-starter",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Bộ khung nhóm 4 người mô phỏng giấy cháy bằng Three.js",
+  "description": "PaperFire — Mô phỏng giấy cháy 3D bằng Three.js",
   "engines": {
     "node": ">=22.12.0"
   },
