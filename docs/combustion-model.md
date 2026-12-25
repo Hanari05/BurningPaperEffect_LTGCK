@@ -10,10 +10,10 @@ Tài liệu này mô tả cấu trúc lưới, công thức toán học (bản c
 - **Kích thước ô & chỉ số:** $\Delta x = \text{length}/\text{cols}$, $\Delta z = \text{width}/\text{rows}$, $\text{id} = \text{row}\cdot\text{cols} + \text{col}$, tâm ô $u = (\text{col}+0.5)/\text{cols}$, $v = (\text{row}+0.5)/\text{rows}$.
 - **Điều kiện biên:** không nối vòng 4 cạnh tờ giấy; cắt hoàn toàn dẫn nhiệt qua ô `gone` và **chặn cả cầu dẫn nhiệt chéo** $(c+dc, r+dr)$ khi hai ô cạnh kề $(c+dc, r)$ và $(c, r+dr)$ đều là `gone`.
 - **Mặt nạ nhị phân mịn (`src/shared/fineMask.js`):**
-  - Mịn hơn lưới nhiệt `4×` mỗi trục (`256 × 192` cho `64 × 48`), lưu `Uint8Array` (`255` = còn giấy, `0` = thủng), thuần JS không import `Three.js`.
+  - Hỗ trợ `subdivision` nguyên `1..8` (mặc định constructor là `4` → `256 × 192`; cảnh chính truyền `parameters: { maskSubdivision: 8 }` → **`512 × 384`** cho lưới nhiệt `64 × 48`, bổ sung thêm tầng nhiễu vi mô tần số `48`), lưu `Uint8Array` (`255` = còn giấy, `0` = thủng), thuần JS không import `Three.js`.
   - Ô nguyên (`coverage = 1`) giữ kín; ô `gone` luôn rỗng; ô đang rã (`0 < coverage < 1`) nội suy song tuyến `coverage` so với ngưỡng nhiễu cố định theo tọa độ UV & `seed` (phủ `[0.02, 0.96]`).
-  - Chỉ xóa thêm điểm qua từng bước (đơn điệu, chỉ `reset()` phục hồi), cập nhật kiểu dirty-cell (`~0.09 ms/step` trên `64 × 48`). Khi ô mất điểm mịn cuối cùng, model chuẩn hóa `gone` ngay.
-  - Dùng chung trong `CombustionModel.ignite()` và `PaperMask.sample()` — UV rơi vào phần thủng trong ô còn giấy trả `hole` ngay.
+  - Chỉ xóa thêm điểm qua từng bước (đơn điệu, chỉ `reset()` phục hồi), cập nhật kiểu dirty-cell (`~0.12 ms/step` ở `4×`, `~0.35 ms/step` ở `8×`). Việc chuẩn hóa `gone` qua callback `onCellDepleted` cho các ô vừa mất điểm mịn cuối cùng được **hoãn tới sau khi hoàn tất lượt nội suy** của toàn bộ ô bẩn để kết quả đối xứng, không lệch theo thứ tự duyệt lưới.
+  - Dùng chung trong `CombustionModel.ignite()`, `PaperMask.sample()` và `CurvedPaper.sampleEmission()` — UV rơi vào phần thủng trong ô còn giấy trả `hole` ngay. `assertSnapshot` kiểm tra đầy đủ kích thước và miền giá trị `0/255` của `fineMask` lúc khởi tạo/reset/test (hỗ trợ khôi phục từ JSON qua `hydrateSnapshotFineMask`).
 
 ---
 
@@ -61,10 +61,10 @@ Cập nhật đồng thời dựa trên `prevPhase` và `holeNeighbors` đầu b
   - `flaming`: `fireIntensity` tăng/giảm mượt từ `0` theo `(burnGasRate / refBurnGasRate)^0.8`, tắt ngay về `0` khi `dBurnGas = 0`, luôn giữ `frontIntensity > 0`.
   - `smoldering`: `fireIntensity = 0`; `glowIntensity`, `smokeIntensity`, `emberIntensity` bám tốc độ oxy hóa than và nhiệt.
   - `cooling`: khói và ánh than nhạt dần theo nhiệt; chặn mọi dư lượng `< intensityDeadband (0.004)` về đúng `0`.
-- `model.hasPendingActivity()` trả kết quả O(1) được cập nhật ngay cuối bước.
+- `model.hasPendingActivity()` trả kết quả O(1) được cập nhật ngay cuối bước (báo hết phản ứng/nhiệt trên mặt giấy; lưu ý các hạt khói đã sinh trước đó vẫn tiếp tục bay đến hết tuổi thọ trong hệ hạt).
 
 ---
 
 ## 4. Kết quả đo & Tham số
 
-Xem chi tiết bảng tham số, 3 ca kiểm tra bắt buộc (A/B/C), chuỗi dữ liệu theo thời gian của ô tâm/mép, so sánh tốc độ rã tro và so sánh độ phân giải `64×48 / 96×72 / 128×96` tại [parameters.md](parameters.md).
+Xem chi tiết bảng tham số, 4 ca kiểm tra chung (A–D) trên cấu hình cảnh thật `maskSubdivision = 8` (`512 × 384`), diễn biến ô `1568` (Ca B) & ô `2512` (Ca C), đối chiếu thời điểm `hasPendingActivity() === false` với lúc hạt cuối tan và so sánh độ phân giải lưới tại [parameters.md](parameters.md).
