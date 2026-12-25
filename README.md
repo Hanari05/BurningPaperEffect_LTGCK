@@ -1,6 +1,6 @@
 # PaperFire — Mô phỏng giấy cháy 3D
 
-**[🔥 Mở PaperFire trên GitHub Pages](https://hanari05.github.io/BurningPaperEffect_LTGCK/)** · [Chạy ngoại tuyến](#offline) · [Cài đặt và đóng gói](#build) · [Tài liệu kỹ thuật](#docs)
+**[🔥 Mở PaperFire trên GitHub Pages](https://hanari05.github.io/BurningPaperEffect_LTGCK/)** · **[⬇️ Tải PaperFire.html để chạy offline](https://github.com/Hanari05/BurningPaperEffect_LTGCK/releases/latest/download/PaperFire.html)** · [Cài đặt và đóng gói](#build) · [Tài liệu kỹ thuật](#docs)
 
 PaperFire là đồ án cuối kỳ môn Lập trình game, hướng đến **Level 3**. Nhóm sử dụng JavaScript, Three.js và GLSL để mô phỏng quá trình một tờ giấy bắt lửa, cháy lan, cong mép, tạo lỗ thủng và để lại tro. Bạn có thể châm nhiều điểm, đổi góc nhìn và theo dõi từng giai đoạn từ lúc giấy nóng lên đến khi than nguội.
 
@@ -51,7 +51,7 @@ Mức **Cân bằng** được chọn mặc định. Trước khi châm, đổi 
 <a id="offline"></a>
 ## Chạy ngoại tuyến bằng một file HTML
 
-Nếu đã nhận **bản đóng gói**, chỉ cần chép `index.html` vào máy hoặc USB rồi nhấp đúp để mở bằng trình duyệt có WebGL 2. Không cần Internet, Node.js, máy chủ localhost hay file cài đặt Windows.
+[Tải trực tiếp **PaperFire.html**](https://github.com/Hanari05/BurningPaperEffect_LTGCK/releases/latest/download/PaperFire.html) từ [GitHub Releases](https://github.com/Hanari05/BurningPaperEffect_LTGCK/releases/latest). Sau khi tải xong, nhấp đúp vào file để mở bằng Chrome hoặc Edge có hỗ trợ WebGL 2. Không cần Internet, Node.js, máy chủ localhost hay file cài đặt Windows.
 
 | Tệp | Mục đích |
 | --- | --- |
